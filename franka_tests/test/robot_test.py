@@ -8,9 +8,13 @@ import subprocess
 import time
 
 from ament_index_python.packages import get_package_share_directory
-from controller_manager_msgs.srv import ListControllers
+from controller_manager_msgs.srv import (ConfigureController, ListControllers, LoadController,
+                                         UnloadController)
 import domain_coordinator
+import pytest
+from rcl_interfaces.srv import GetParameters
 import rclpy
+from rclpy.parameter import parameter_value_to_python
 from rclpy.qos import qos_profile_sensor_data
 from sensor_msgs.msg import JointState
 import yaml
@@ -18,16 +22,30 @@ import yaml
 BROADCASTER_ARGS = ['--controller-ros-args', '-r joint_states:=franka/joint_states']
 
 
-def config_path(name):
-    return os.path.join(get_package_share_directory('franka_bringup'), 'config', 'real', name)
+def config_path(name, directory='real'):
+    return os.path.join(get_package_share_directory('franka_bringup'), 'config', directory, name)
 
 
-def controllers_in(config, with_broadcasters=False):
+def controllers_in(config, with_broadcasters=False, directory='real'):
     """Return the names of the controllers that a config file defines."""
-    with open(config_path(config)) as file:
+    with open(config_path(config, directory)) as file:
         parameters = yaml.safe_load(file)['controller_manager']['ros__parameters']
     names = [name for name, value in parameters.items() if isinstance(value, dict)]
     return [name for name in names if with_broadcasters or 'broadcaster' not in name]
+
+
+def controller_parameters(config, controller, directory='real'):
+    """Return the parameters of a controller in a config file, e.g. {'gains.p': 1.0}."""
+    def flatten(parameters, prefix=''):
+        for name, value in parameters.items():
+            if isinstance(value, dict):
+                yield from flatten(value, f'{prefix}{name}.')
+            else:
+                yield prefix + name, value
+
+    with open(config_path(config, directory)) as file:
+        section = yaml.safe_load(file).get(controller, {})
+    return dict(flatten(section.get('ros__parameters', {})))
 
 
 def joint_names(*arms):
@@ -57,8 +75,9 @@ def isolated_ros():
 class RobotSoftware:
     """A set of running processes, with a node to observe them."""
 
-    def __init__(self, directory):
+    def __init__(self, directory, joint_state_topic='/franka/joint_states'):
         self.directory = directory
+        self.joint_state_topic = joint_state_topic
         self.log_path = os.path.join(directory, 'log.txt')
         self.processes = []
         self.node = None
@@ -93,14 +112,17 @@ class RobotSoftware:
         plugin = 'franka_hardware/FrankaMultiHardwareInterface'
         assert urdf.count(plugin) == 1
         urdf = urdf.replace(plugin, 'franka_tests/FakeRobotHardware')
+        self.config = config_path(config)
+        self.start_robot_state_publisher(urdf)
+        self.start('ros2', 'run', *executable, '--ros-args', '--params-file', self.config)
+        self.spawn('joint_state_broadcaster', *BROADCASTER_ARGS)
+
+    def start_robot_state_publisher(self, urdf):
         parameters = os.path.join(self.directory, 'robot_description.yaml')
         with open(parameters, 'w') as file:
             yaml.safe_dump({'/**': {'ros__parameters': {'robot_description': urdf}}}, file)
-        self.config = config_path(config)
         self.start('ros2', 'run', 'robot_state_publisher', 'robot_state_publisher',
                    '--ros-args', '--params-file', parameters)
-        self.start('ros2', 'run', *executable, '--ros-args', '--params-file', self.config)
-        self.spawn('joint_state_broadcaster', *BROADCASTER_ARGS)
 
     def log(self):
         with open(self.log_path, errors='replace') as file:
@@ -128,6 +150,17 @@ class RobotSoftware:
             rclpy.spin_until_future_complete(self.node, future, timeout_sec=5.0)
             result = future.result()
             return {c.name: c.state for c in result.controller} if result else {}
+        finally:
+            self.node.destroy_client(client)
+
+    def call(self, service_type, service, **request):
+        client = self.node.create_client(service_type, service)
+        try:
+            assert client.wait_for_service(timeout_sec=10), service
+            future = client.call_async(service_type.Request(**request))
+            rclpy.spin_until_future_complete(self.node, future, timeout_sec=20)
+            assert future.done(), f'{service} does not answer'
+            return future.result()
         finally:
             self.node.destroy_client(client)
 
@@ -164,8 +197,32 @@ class RobotSoftware:
         return len(self.messages[topic]) / (time.monotonic() - start)
 
     def joint_positions(self):
-        message = self.receive(JointState, '/franka/joint_states')
-        return dict(zip(message.name, message.position))
+        """Return the positions of the arm joints."""
+        message = self.receive(JointState, self.joint_state_topic)
+        return {name: position for name, position in zip(message.name, message.position)
+                if 'finger' not in name}
+
+
+def check_parameters(robot, config, directory='real'):
+    """
+    Load all controllers without passing a parameter file, like rqt_controller_manager does.
+
+    They have to get the parameters of the config file nevertheless.
+    """
+    manager = '/controller_manager'
+    loaded = [c.name for c in robot.call(ListControllers, f'{manager}/list_controllers').controller]
+    for controller in controllers_in(config, with_broadcasters=True, directory=directory):
+        if controller in loaded:
+            continue  # started by the launch file
+        assert robot.call(LoadController, f'{manager}/load_controller', name=controller).ok
+        expected = controller_parameters(config, controller, directory)
+        values = robot.call(GetParameters, f'/{controller}/get_parameters', names=list(expected))
+        for (name, value), actual in zip(expected.items(), values.values):
+            assert parameter_value_to_python(actual) == pytest.approx(value), \
+                f'{name} of {controller}'
+        assert robot.call(ConfigureController, f'{manager}/configure_controller',
+                          name=controller).ok, f'{controller}\n{robot.log()[-3000:]}'
+        assert robot.call(UnloadController, f'{manager}/unload_controller', name=controller).ok
 
 
 def check_controller(robot, controller, arms, max_motion):

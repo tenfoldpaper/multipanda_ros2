@@ -14,7 +14,7 @@
       </default>
 
       <default class="visual">
-        <geom type="mesh" contype="0" conaffinity="0" group="2"/>
+        <geom type="mesh" contype="0" conaffinity="0" group="1"/>
       </default>
       <default class="collision">
         <geom type="mesh" group="3"/>
@@ -226,7 +226,7 @@
                         <geom mesh="hand_3" material="white" class="visual"/>
                         <geom mesh="hand_4" material="off_white" class="visual"/>
                         <geom mesh="hand_c" class="collision"/>
-                        <body pos="0 0 0.1035">
+                        <body pos="0 0 0.1034">
                           <inertial mass="1e-10" pos="0 0 0" diaginertia="1e-10 1e-10 1e-10"/>
                           <site name="panda_ee_site" pos="0 0.0 0.0" size=".01 .01 .01" type="ellipsoid" rgba=".8 .2 .1 0"/>
                         </body>  

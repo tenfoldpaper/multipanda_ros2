@@ -40,7 +40,9 @@ For example, if you decide to use the name `mobile_arm` as your robot's name, yo
 In addition, you need to make sure that the names of the robot joints and actuators in MuJoCo are same as the one given in the URDF files. The `FrankaMjHardware` essentially does string matching between these two robot descriptions, and if the names are not identical, you will get an error. 
 
 #### Where is mujoco_ros_pkg started?
-`mujoco_ros_pkg`'s core MuJoCo server is started up by the `FrontendLaunchDescriptionSource` part of the code. Here, a custom `launch_mujoco_ros_server.launch` file is provided in this package, which is identical to the `mujoco_ros_pkg`'s default launch file, except that the node's `name` parameter is removed. This is due to the way node names are handled in ROS2, and setting this parameter will cause all sorts of problems for `ros2_control`. Unfortunately, this issue cannot be addressed in Humble, though the framework works fine without this parameter.
+`mujoco_ros_pkg`'s core MuJoCo server is started up by the `FrontendLaunchDescriptionSource` part of the code, by means of `launch_mujoco_ros_server.launch`. This file includes the launch file of `mujoco_ros`, so all arguments of the latter can be passed to the sim launch files as well, for example:
+- `unpause:=true` to run the simulation immediately; it starts paused by default,
+- `headless:=true no_render:=true` to run it without a window, e.g. via ssh.
 
 ### Structure of the launch files
 The different parameters and the way `ros2_control` is loaded are the only major differences between the real and sim launch files. The rest of the code is structured very similarly. Any controller or code that you write for the real robot should work on the sim robot without requiring any additional changes, and vice-versa.
@@ -102,18 +104,18 @@ mujoco_server:
   ros__parameters:
     MujocoPlugins:
       names:
-        - mujoco_ros2_control
-      mujoco_ros2_control:
-        type: mujoco_ros2_control::MujocoRos2ControlPlugin
-        hardware: # Not used
-          type: mujoco_ros_control/RobotHW
-          control_period: 0.001
-        params: # Not used
-          namespace: ""
-          robot_description_node: "robot_state_publisher"
-          robot_description: "robot_description"
+        - mujoco_ros_control
+      mujoco_ros_control:
+        type: franka_hardware/FrankaMjControlPlugin
+
+# Every plugin has its own node, which reads its parameters from here.
+/mujoco_server/mujoco_ros_control:
+  ros__parameters:
+    namespace: ""
+    robot_description_node: "robot_state_publisher"
+    robot_description: "robot_description"
 ```
-For the most part, you would not need to change anything about this block.
+For the most part, you would not need to change anything about this block. Do not use the plugin `mujoco_ros_control/MujocoRosControlPlugin` that comes with `mujoco_ros_pkgs`: version 2.2.0 of it crashes with the controller manager of Jazzy.
 
 ## Other chapters
 - [Back to main](../main.md)

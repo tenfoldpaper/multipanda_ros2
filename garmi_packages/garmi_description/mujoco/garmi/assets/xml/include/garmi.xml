@@ -308,6 +308,7 @@
         </body>
         <body name="lidar_front" pos="0.42 0 0.232" quat="0 0 0 1">
           <joint name="lidar_front_joint" pos="0 0 0" axis="0 0 1"/>
+          <site name="lidar_front_scan" rgba="0 0 0 0"/>
           <geom type="mesh" mass="0.1" mesh="rplidarA2"/>
           <frame>
             <site name="lidar_front0" pos="0 0 0" quat="0.707107 0 0.707107 0" rgba="0 0 0 0"/>
@@ -336,6 +337,7 @@
         </body>
         <body name="lidar_back" pos="-0.42 0 0.232" quat="0.9996222 0 0 0.0274855">
           <joint name="lidar_back_joint" pos="0 0 0" axis="0 0 1"/>
+          <site name="lidar_back_scan" rgba="0 0 0 0"/>
           <geom type="mesh" mass="0.1" mesh="rplidarA2"/>
           <frame>
             <site name="lidar_back0" pos="0 0 0" quat="0.707107 0 0.707107 0" rgba="0 0 0 0"/>

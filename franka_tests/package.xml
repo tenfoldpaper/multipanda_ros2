@@ -32,11 +32,15 @@
   <test_depend>franka_robot_state_broadcaster</test_depend>
   <test_depend>geometry_msgs</test_depend>
   <test_depend>joint_trajectory_controller</test_depend>
+  <test_depend>moveit_msgs</test_depend>
+  <test_depend>mujoco_ros_msgs</test_depend>
   <test_depend>multi_mode_controller</test_depend>
   <test_depend>multi_mode_controller_impl</test_depend>
   <test_depend>panda_motion_generators</test_depend>
+  <test_depend>python3-numpy</test_depend>
   <test_depend>rclpy</test_depend>
   <test_depend>robot_state_publisher</test_depend>
+  <test_depend>rosgraph_msgs</test_depend>
   <test_depend>sensor_msgs</test_depend>
   <test_depend>xacro</test_depend>
 

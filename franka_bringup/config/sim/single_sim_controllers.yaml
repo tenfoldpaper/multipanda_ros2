@@ -2,16 +2,16 @@ mujoco_server:
   ros__parameters:
     MujocoPlugins:
       names:
-        - mujoco_ros2_control
-      mujoco_ros2_control:
-        type: mujoco_ros2_control::MujocoRos2ControlPlugin
-        hardware:
-          type: mujoco_ros_control/RobotHW
-          control_period: 0.001
-        params:
-          namespace: ""
-          robot_description_node: "robot_state_publisher"
-          robot_description: "robot_description"
+        - mujoco_ros_control
+      mujoco_ros_control:
+        type: franka_hardware/FrankaMjControlPlugin
+
+# Every plugin has its own node, which reads its parameters from here.
+/mujoco_server/mujoco_ros_control:
+  ros__parameters:
+    namespace: ""
+    robot_description_node: "robot_state_publisher"
+    robot_description: "robot_description"
 
 controller_manager:
     ros__parameters:

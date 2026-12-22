@@ -124,20 +124,34 @@ def generate_launch_description():
         'robot_description_semantic': robot_description_semantic_config
     }
 
-    kinematics_yaml = load_yaml(
-        'franka_moveit_config', 'config/kinematics.yaml'
-    )
+    kinematics_yaml = {
+        'robot_description_kinematics': load_yaml(
+            'franka_moveit_config', 'config/kinematics.yaml'
+        )
+    }
+
+    # Acceleration limits, required by the time parameterization
+    joint_limits = {
+        'robot_description_planning': load_yaml(
+            'franka_moveit_config', 'config/sim_dual_panda_joint_limits.yaml'
+        )
+    }
 
     # Planning Functionality
     ompl_planning_pipeline_config = {
         'move_group': {
-            'planning_plugin': 'ompl_interface/OMPLPlanner',
-            'request_adapters': 'default_planner_request_adapters/AddTimeOptimalParameterization '
-                                'default_planner_request_adapters/ResolveConstraintFrames '
-                                'default_planner_request_adapters/FixWorkspaceBounds '
-                                'default_planner_request_adapters/FixStartStateBounds '
-                                'default_planner_request_adapters/FixStartStateCollision '
-                                'default_planner_request_adapters/FixStartStatePathConstraints',
+            'planning_plugins': ['ompl_interface/OMPLPlanner'],
+            'request_adapters': [
+                'default_planning_request_adapters/ResolveConstraintFrames',
+                'default_planning_request_adapters/ValidateWorkspaceBounds',
+                'default_planning_request_adapters/CheckStartStateBounds',
+                'default_planning_request_adapters/CheckStartStateCollision',
+            ],
+            'response_adapters': [
+                'default_planning_response_adapters/AddTimeOptimalParameterization',
+                'default_planning_response_adapters/ValidateSolution',
+                'default_planning_response_adapters/DisplayMotionPath',
+            ],
             'start_state_max_bounds_error': 0.1,
         }
     }
@@ -179,6 +193,7 @@ def generate_launch_description():
             robot_description,
             robot_description_semantic,
             kinematics_yaml,
+            joint_limits,
             ompl_planning_pipeline_config,
             trajectory_execution,
             moveit_controllers,
@@ -201,6 +216,7 @@ def generate_launch_description():
             robot_description_semantic,
             ompl_planning_pipeline_config,
             kinematics_yaml,
+            joint_limits,
         ],
     )
 
@@ -236,7 +252,8 @@ def generate_launch_description():
     for controller in ['dual_panda_arm_controller', 'joint_state_broadcaster']:
         load_controllers += [
             ExecuteProcess(
-                cmd=['ros2 run controller_manager spawner {}'.format(controller)],
+                cmd=['ros2 run controller_manager spawner {} --param-file {}'.format(
+                    controller, ros2_controllers_path)],
                 shell=True,
                 output='screen',
             )
@@ -259,8 +276,8 @@ def generate_launch_description():
     # Joint state publisher setup
     jsp_source_list = [concatenate_ns('', 'joint_states', True)]
     if(load_gripper):
-        jsp_source_list.append(concatenate_ns('', 'mj_left_gripper_sim_node/joint_states/joint_states', True))
-        jsp_source_list.append(concatenate_ns('', 'mj_right_gripper_sim_node/joint_states/joint_states', True))
+        jsp_source_list.append(concatenate_ns('', 'mj_left_gripper_sim_node/joint_states', True))
+        jsp_source_list.append(concatenate_ns('', 'mj_right_gripper_sim_node/joint_states', True))
 
     joint_state_publisher = Node( # RVIZ dependency
             package='joint_state_publisher',

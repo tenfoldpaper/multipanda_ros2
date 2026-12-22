@@ -1,8 +1,30 @@
 #include "franka_hardware/sim/robot_sim.hpp"
+#include <cmath>
 #include <cstring>
 #include <Eigen/Dense>
 
 namespace franka_hardware{ 
+
+namespace {
+
+/// Converts a position and a quaternion (w, x, y, z) to a column-major 4x4 matrix, like libfranka's.
+std::array<double, 16> toColumnMajorTransform(const double (&position)[3], const double (&quaternion)[4]){
+  double rotation[9] = {0};
+  mju_quat2Mat(rotation, quaternion);
+  std::array<double, 16> transform{};
+  for(int col = 0; col < 3; col++){
+    for(int row = 0; row < 3; row++){
+      transform[4 * col + row] = rotation[3 * row + col];
+    }
+  }
+  for(int row = 0; row < 3; row++){
+    transform[12 + row] = position[row];
+  }
+  transform[15] = 1;
+  return transform;
+}
+
+} // namespace
 
 bool RobotSim::populateIndices(){
   const mjModel* m_ = franka_hardware_model_->getMjModel();
@@ -120,6 +142,20 @@ bool RobotSim::populateIndices(){
   return true;
 }
 
+void RobotSim::updateConstraintTorques(){
+  const mjData* d = franka_hardware_model_->getMjData();
+  for(int i=0; i<kNumberOfJoints; i++){
+    const int dof = joint_qvel_indices_[i];
+    constraint_torques_[i] = d->qfrc_constraint[dof];
+    // The friction constraints come directly after the ne equality constraints
+    for(int row = d->ne; row < d->ne + d->nf; row++){
+      if(d->efc_type[row] == mjCNSTR_FRICTION_DOF && d->efc_id[row] == dof){
+        constraint_torques_[i] -= d->efc_force[row];
+      }
+    }
+  }
+}
+
 franka::RobotState RobotSim::populateFrankaState(){
   /*
     Incomplete:
@@ -151,19 +187,23 @@ franka::RobotState RobotSim::populateFrankaState(){
   for(int i=0; i<kNumberOfJoints; i++){
     current_state_.q[i] = d->qpos[joint_qpos_indices_[i]];
     current_state_.dq[i] = d->qvel[joint_qvel_indices_[i]];
+    current_state_.theta[i] = current_state_.q[i];  // the simulated joints are rigid
+    current_state_.dtheta[i] = current_state_.dq[i];
     // the actual franka publishes non-zero values when in gravcomp mode, so add the qfrc_gravcomp to match that
     current_state_.tau_J[i] = d->actuator_force[act_trq_indices_[i]] + d->qfrc_gravcomp[joint_qvel_indices_[i]]; 
     // External joint torque = forces injected in joint space (qfrc_applied)
     // + Cartesian forces injected on bodies (xfrc_applied, e.g. GUI perturbation)
     // + contacts (gripping, bumping into the environment), which MuJoCo solves
-    // as constraints and only shows in qfrc_constraint.
-    // Note: qfrc_constraint also includes non-contact constraints (joint
-    // limits, equality constraints, friction loss), so hitting a joint limit
-    // will also register as "external" torque here, even without contact.
-    tau_ext_hat_filtered[i] =
+    // as constraints, see updateConstraintTorques().
+    // Note: this also includes other constraints (joint limits, equality
+    // constraints), so hitting a joint limit will also register as "external"
+    // torque here, even without contact.
+    // Negative, because libfranka counts what the robot applies to the
+    // environment as positive. The wrenches below get their sign from here.
+    tau_ext_hat_filtered[i] = -(
       d->qfrc_applied[joint_qvel_indices_[i]] +
       xfrc_joint_torque_[joint_qvel_indices_[i]] +
-      d->qfrc_constraint[joint_qvel_indices_[i]];
+      constraint_torques_[i]);
     current_state_.tau_ext_hat_filtered[i] = tau_ext_hat_filtered[i];
   }
 
@@ -220,35 +260,28 @@ franka::RobotState RobotSim::populateFrankaState(){
     current_state_.O_F_ext_hat_K[i] = wrench_base(i);
   }
 
-  // xpos is in W;
-  // l7_W -> l7_B
-  // T^B_W = l0_W
-  // 
-  // Doesn't really work; set up the inverses and stuff properly later.
-  // o_t_ee_ = xpose[link0] * xpose[link7]
-  int& s7 = joint_site_indices_[7];
-  int& l0 = link_indices_[0];
-  double eePosres[3] = {0};
-  double eeQuatres[4] = {0};
-  franka_hardware_model_->getBSiteInALinkframe(eePosres, eeQuatres, l0, s7);
+  // K_F_ext_hat_K is the same wrench, expressed in the stiffness frame. The simulated robot has no
+  // separate stiffness frame, so this is the end-effector frame, like on an unconfigured real robot.
+  const Eigen::Map<const Matrix3RowMajor> rotation_world_from_ee(
+    d->site_xmat + 9 * joint_site_indices_[8]);
+  Eigen::Map<Vector6d> K_F_ext(current_state_.K_F_ext_hat_K.data());
+  K_F_ext.head<3>() = rotation_world_from_ee.transpose() * wrench_world.head<3>();
+  K_F_ext.tail<3>() = rotation_world_from_ee.transpose() * wrench_world.tail<3>();
 
-  // transform data so that we can assign to O_T_EE
-  double o_t_ee_rMVec[9] = {0};
-  mju_quat2Mat(o_t_ee_rMVec, eeQuatres);
-  double TMat[16] = {o_t_ee_rMVec[0], o_t_ee_rMVec[1], o_t_ee_rMVec[2], eePosres[0],
-                     o_t_ee_rMVec[3], o_t_ee_rMVec[4], o_t_ee_rMVec[5], eePosres[1],
-                     o_t_ee_rMVec[6], o_t_ee_rMVec[7], o_t_ee_rMVec[8], eePosres[2],
-                     0,0,0,1};
-  // finally, write to the state
-  // convert to col major format
-  // convertToColMajor
-  int k = 0;
-  for (int col = 0; col < 4; ++col) {
-    for (int row = 0; row < 4; ++row) {
-      current_state_.O_T_EE[k] = TMat[row * 4 + col];
-      k++;
-    }
-  }
+  // Pose of the end effector in the base frame, and in the flange frame. The simulated robot has no
+  // separate nominal end effector or stiffness frame, so these are the same as the end effector.
+  double position[3] = {0};
+  double quaternion[4] = {0};
+  franka_hardware_model_->getBSiteInALinkframe(position, quaternion, link_indices_[0], joint_site_indices_[8]);
+  current_state_.O_T_EE = toColumnMajorTransform(position, quaternion);
+  franka_hardware_model_->getBSiteInASiteframe(position, quaternion, joint_site_indices_[7], joint_site_indices_[8]);
+  current_state_.F_T_EE = toColumnMajorTransform(position, quaternion);
+  current_state_.F_T_NE = current_state_.F_T_EE;
+  const std::array<double, 16> identity{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+  current_state_.NE_T_EE = identity;
+  current_state_.EE_T_K = identity;
+
+  current_state_.time = franka::Duration(static_cast<uint64_t>(std::llround(d->time * 1000.0)));
 
   return current_state_;
 }

@@ -54,7 +54,7 @@ def generate_launch_description():
     mjros_config_file = os.path.join(get_package_share_directory('franka_bringup'), 'config', 'sim',
                                      'single_sim_controllers.yaml')
     franka_bringup_path = get_package_share_directory('franka_bringup')
-    ns = ''     # this must match the namespace argument under mujoco_ros2_control in the plugin's parameter yaml file. 
+    ns = ''     # this must match the namespace argument of mujoco_ros_control in the plugin's parameter yaml file. 
                 # See the ros2_control_plugins_example_with_ns.yaml file for more details.
 
     # Robot state publisher setup
@@ -145,7 +145,8 @@ def generate_launch_description():
         Node( # RVIZ dependency
             package='controller_manager',
             executable='spawner',
-            arguments=['joint_state_broadcaster', '-c', concatenate_ns(ns, 'controller_manager', True)],
+            arguments=['joint_state_broadcaster', '-c', concatenate_ns(ns, 'controller_manager', True),
+                       '--param-file', mjros_config_file],
             output='screen',
         ),
         Node(package='rviz2',
@@ -159,7 +160,8 @@ def generate_launch_description():
         Node(
             package='controller_manager',
             executable='spawner',
-            arguments=['cartesian_impedance_controller', '-c', concatenate_ns(ns, 'controller_manager', True)],
+            arguments=['cartesian_impedance_controller', '-c', concatenate_ns(ns, 'controller_manager', True),
+                       '--param-file', mjros_config_file],
             output='screen',
         ),
 

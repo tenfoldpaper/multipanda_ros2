@@ -91,7 +91,7 @@ CallbackReturn JointPositionExampleController::on_activate(
   updateJointStates();
   initial_q_ = q_;
   // Start from the robot's own setpoint q_d, which the motion starts from and can differ from the
-  // measured position by ~1e-4 rad. The simulation does not provide q_d, so keep q there.
+  // measured position by ~1e-4 rad. Keep q if q_d is not plausible.
   const franka::RobotState* robot_state = franka_robot_state_->get_robot_state_ptr();
   if (robot_state != nullptr) {
     const Vector7d q_d = Eigen::Map<const Vector7d>(robot_state->q_d.data());

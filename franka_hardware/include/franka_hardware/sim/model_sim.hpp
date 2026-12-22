@@ -69,38 +69,28 @@ class ModelSim : public virtual ModelBase{  // NOLINT(cppcoreguidelines-pro-type
     act_vel_indices_ = act_vel_indices;
   };
   /**
-   * Composes the force transform matrix from the pos and quat arguments.
-   * It does not perform any pre-transforms on those arguments, meaning
-   * they should already be inverted if that is required.
-  */
-  void composeForceTransform(double (&TMatRes)[36], double (&pos)[3], double(&quat)[4]) const {
-    /* dm_robotics
-    r = ht[0:3, 0:3]
-    p = ht[0:3, 3]
-    pcross = cross_mat_from_vec3(p)
-    tw = np.vstack([np.hstack([r, np.zeros((3, 3))]),
-                    np.hstack([pcross.dot(r), r])])
-    */
-    double rMat[9] = {0};
-    mju_quat2Mat(rMat, quat);
-    // [0, -z, y],
-    // [z, 0, -x],
-    // [-y, x, 0]
-    double pCross[9] = {0, -pos[2], pos[1],
-                        pos[2], 0, -pos[0],
-                        -pos[1], pos[0], 0};
-    double dpCr[9] = {0};
-    mju_mulMatMat(dpCr, pCross, rMat, 3, 3, 3);
-    double temp[36] = {rMat[0], rMat[1], rMat[2], 0, 0, 0,
-                       rMat[3], rMat[4], rMat[5], 0, 0, 0,
-                       rMat[6], rMat[7], rMat[8], 0, 0, 0,
-                       dpCr[0], dpCr[1], dpCr[2], rMat[0], rMat[1], rMat[2],
-                       dpCr[3], dpCr[4], dpCr[5], rMat[3], rMat[4], rMat[5],
-                       dpCr[6], dpCr[7], dpCr[8], rMat[6], rMat[7], rMat[8]};
-    for(int i = 0; i<36; i++){
-      TMatRes[i] = temp[i];
+   * Expresses a 6x7 jacobian given in the world frame in a frame with the orientation quat.
+   * The jacobian describes the velocity of a point, so changing the frame only rotates it. The
+   * position of the frame has no influence.
+   *
+   * @return the rotated jacobian, column-major.
+   */
+  std::array<double, 42> rotateJacobian(const double (&jacobian)[42],
+                                        const double (&quat)[4]) const {
+    double rotation[9] = {0};
+    mju_quat2Mat(rotation, quat);
+    std::array<double, 42> result{0};
+    for (int block = 0; block < 6; block += 3) {  // linear, then angular velocity
+      for (int col = 0; col < 7; ++col) {
+        for (int row = 0; row < 3; ++row) {
+          for (int k = 0; k < 3; ++k) {  // transposed rotation: world -> frame
+            result[col * 6 + block + row] +=
+                rotation[k * 3 + row] * jacobian[(block + k) * 7 + col];
+          }
+        }
+      }
     }
-
+    return result;
   }
   /**
    * Returns the pos and quat of the given link.
@@ -174,6 +164,22 @@ class ModelSim : public virtual ModelBase{  // NOLINT(cppcoreguidelines-pro-type
                 Apos_I, Aquat_I,
                 Bpos, Bquat);
   }
+  /// Returns the pos and quat of the site B in the frame of the site A.
+  void getBSiteInASiteframe(double (&posres)[3], double (&quatres)[4],
+                    const int A, const int B) const {
+    double Apos[3] = {0};
+    double Apos_I[3] = {0};
+    double Bpos[3] = {0};
+    double Aquat[4] = {0};
+    double Aquat_I[4] = {0};
+    double Bquat[4] = {0};
+    getXPosQuatbySite(Apos, Aquat, A);
+    mju_negPose(Apos_I, Aquat_I, Apos, Aquat);
+    getXPosQuatbySite(Bpos, Bquat, B);
+    mju_mulPose(posres, quatres,
+                Apos_I, Aquat_I,
+                Bpos, Bquat);
+  }
   void getStackedRotationMat(double (&rMatStacked)[36], 
                              double (&rMat)[9]) 
                              const{
@@ -223,8 +229,8 @@ class ModelSim : public virtual ModelBase{  // NOLINT(cppcoreguidelines-pro-type
         jacRes[i*7 + j] = jacr[(i-3)*model_->nv + joint_qvel_indices_[j]];
       }
     }
-    delete jacp;
-    delete jacr;
+    delete[] jacp;
+    delete[] jacr;
   }
 
  private:
@@ -368,36 +374,12 @@ class ModelSim : public virtual ModelBase{  // NOLINT(cppcoreguidelines-pro-type
         l = joint_site_indices_[8];
         break;
     }
-    std::array<double, 42> result{0};
-    double posres[3] = {0};
-    double posres_I[3] = {0};
-    double quatres[4] = {0};
-    double quatres_I[4] = {0};
-    // First get the joint transform and invert it
-    getXPosQuatbyLink(posres, quatres, l);
-    mju_negPose(posres_I, quatres_I, posres, quatres);
-
-    // get the force transform matrix
-    double rMatStacked[36] = {0};
-    composeForceTransform(rMatStacked, posres_I, quatres_I);
-    
-    double Jac[42] = {0};
-    double rJac[42] = {0};
-    // Calculate the body jacobian
-    get6x7Jacobian(Jac, l);
-    // Multiply by the force transform mat to change the frame
-    mju_mulMatMat(rJac, rMatStacked, Jac, 6, 6, 7);
-
-    // convert to col major format
-    // convertToColMajor
-    int k = 0;
-    for (int col = 0; col < 7; ++col) {
-      for (int row = 0; row < 6; ++row) {
-        result[k] = rJac[row * 7 + col];
-        k++;
-      }
-    }
-    return result;
+    double position[3] = {0};
+    double quaternion[4] = {0};
+    getXPosQuatbySite(position, quaternion, l);
+    double jacobian[42] = {0};
+    get6x7Jacobian(jacobian, l);
+    return rotateJacobian(jacobian, quaternion);
   }
 
   /**
@@ -450,36 +432,12 @@ class ModelSim : public virtual ModelBase{  // NOLINT(cppcoreguidelines-pro-type
         l = joint_site_indices_[8];
         break;
     }
-    std::array<double, 42> result{0};
-    double posres[3] = {0};
-    double posres_I[3] = {0};
-    double quatres[4] = {0};
-    double quatres_I[4] = {0};
-    // First get the base transform and invert it
-    getXPosQuatbyLink(posres, quatres, link_indices_[0]);
-    mju_negPose(posres_I, quatres_I, posres, quatres);
-
-    // get the force transform matrix
-    double rMatStacked[36] = {0};
-    composeForceTransform(rMatStacked, posres_I, quatres_I);
-
-    double Jac[42] = {0};
-    double rJac[42] = {0};
-    // Calculate the body jacobian
-    get6x7Jacobian(Jac, l);
-    // Multiply by the force transform mat to change the frame
-    mju_mulMatMat(rJac, rMatStacked, Jac, 6, 6, 7);
-
-    // convert to col major format
-    // convertToColMajor
-    int k = 0;
-    for (int col = 0; col < 7; ++col) {
-      for (int row = 0; row < 6; ++row) {
-        result[k] = rJac[row * 7 + col];
-        k++;
-      }
-    }
-    return result;
+    double position[3] = {0};
+    double quaternion[4] = {0};
+    getXPosQuatbyLink(position, quaternion, link_indices_[0]);
+    double jacobian[42] = {0};
+    get6x7Jacobian(jacobian, l);
+    return rotateJacobian(jacobian, quaternion);
   }
 
   /**
@@ -507,7 +465,7 @@ class ModelSim : public virtual ModelBase{  // NOLINT(cppcoreguidelines-pro-type
     // Mass matrix is symmetric, so it shouldn't matter. 
     std::array<double, 49> result{0};
     double *M = new double[model_->nv * model_->nv];
-    mj_fullM(model_, M, data_->qM);
+    mj_fullM(model_, data_, M);
     int m_i = 0;
     for(int i=0; i<7; i++){
       for(int j=0; j<7; j++){
@@ -515,7 +473,7 @@ class ModelSim : public virtual ModelBase{  // NOLINT(cppcoreguidelines-pro-type
         m_i++;
       }
     }
-    delete M;
+    delete[] M;
     return result;
   }
 

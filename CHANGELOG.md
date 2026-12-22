@@ -1,7 +1,15 @@
 # Changelog
 
 ## Changed 22.12.26
-* Ported the real Panda packages to ROS2 Jazzy (Ubuntu 24.04). The MuJoCo simulation is not ported yet; build with `-DBUILD_SIM=OFF`.
+* Ported the packages to ROS2 Jazzy (Ubuntu 24.04).
+* The simulation uses the upstream `mujoco_ros_pkgs` 2.2.0 instead of the fork, and MuJoCo 4.2.0 instead of 3.2.0. The docker image contains MuJoCo.
+* `mujoco_ros2_control` is called `mujoco_ros_control` now. Own config files need the plugin `franka_hardware/FrankaMjControlPlugin`, see `docs/chapters/franka_bringup.md`.
+* The visual meshes of the simulated Pandas are in geom group 1 now, because the new viewer hides group 2. Change this in own copies of the MuJoCo models as well, otherwise the robots are invisible.
+* Simulation: fixed the Jacobians of arms whose base is not at the origin of the world, e.g. both arms of `dual_franka_sim.launch.py`. Cartesian controllers behave differently there now. This also affects Humble.
+* Simulation: `FrankaState` follows the conventions of the real robot now. Own code and saved poses that rely on the old values have to be adapted:
+    * `O_T_EE` is the tool center point of the hand instead of the flange, which is 0.1034 m further and turned by -45 degrees. `F_T_EE` is filled in as well.
+    * `O_F_ext_hat_K`, `K_F_ext_hat_K` and `tau_ext_hat_filtered` have the opposite sign: what the robot applies to the environment is positive. They no longer include the friction of the joints.
+* Simulation: added the force/torque sensor and the desired state in `FrankaState`, and fixed the error when the simulation is closed.
 * The docker user is created at container start with the UID/GID of the host user. The image no longer contains user-specific data.
 * Launch files pass the controller parameters with `--param-file`, which Jazzy requires.
 * Fixed `cartesian_impedance_example_controller`, `joint_impedance_example_controller`, `cartesian_impedance_controller` and `joint_impedance_controller` computing torques from already freed memory. This also affects Humble.
@@ -9,7 +17,7 @@
 * MoveIt loads the kinematics solvers, so pose goals work.
 * `franka_robot_state_broadcaster` also publishes poses, wrenches, twists and joint states with standard ROS message types.
 * The real robot driver offers the estimated external wrench as a `ros2_control` force/torque sensor, `<arm_id>_force_torque_sensor`.
-* Added `franka_tests`, which tests the launch files, driver and controllers without a robot.
+* Added `franka_tests`, which tests the launch files, driver, controllers and simulations without a robot.
 
 ## Added 04.02.26
 * Added tools/ directory for one-click installation and start-up scripts utilizing docker.

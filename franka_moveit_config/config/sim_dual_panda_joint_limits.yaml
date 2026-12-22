@@ -1,0 +1,57 @@
+# 1.0 rad/s^2 is the value MoveIt used on Humble when no acceleration limit was given.
+# The Panda allows more, see https://frankaemika.github.io/docs/control_parameters.html
+joint_limits:
+  mj_left_joint1:
+    has_acceleration_limits: true
+    max_acceleration: 1.0
+  mj_left_joint2:
+    has_acceleration_limits: true
+    max_acceleration: 1.0
+  mj_left_joint3:
+    has_acceleration_limits: true
+    max_acceleration: 1.0
+  mj_left_joint4:
+    has_acceleration_limits: true
+    max_acceleration: 1.0
+  mj_left_joint5:
+    has_acceleration_limits: true
+    max_acceleration: 1.0
+  mj_left_joint6:
+    has_acceleration_limits: true
+    max_acceleration: 1.0
+  mj_left_joint7:
+    has_acceleration_limits: true
+    max_acceleration: 1.0
+  left_finger_joint1:
+    has_acceleration_limits: true
+    max_acceleration: 1.0
+  left_finger_joint2:
+    has_acceleration_limits: true
+    max_acceleration: 1.0
+  mj_right_joint1:
+    has_acceleration_limits: true
+    max_acceleration: 1.0
+  mj_right_joint2:
+    has_acceleration_limits: true
+    max_acceleration: 1.0
+  mj_right_joint3:
+    has_acceleration_limits: true
+    max_acceleration: 1.0
+  mj_right_joint4:
+    has_acceleration_limits: true
+    max_acceleration: 1.0
+  mj_right_joint5:
+    has_acceleration_limits: true
+    max_acceleration: 1.0
+  mj_right_joint6:
+    has_acceleration_limits: true
+    max_acceleration: 1.0
+  mj_right_joint7:
+    has_acceleration_limits: true
+    max_acceleration: 1.0
+  right_finger_joint1:
+    has_acceleration_limits: true
+    max_acceleration: 1.0
+  right_finger_joint2:
+    has_acceleration_limits: true
+    max_acceleration: 1.0

@@ -2,7 +2,7 @@
 from broadcaster_checks import (check_force_torque_sensor, check_force_torque_sensor_broadcaster,
                                 check_standard_topics)
 import pytest
-from robot_test import check_controller, controllers_in, RobotSoftware
+from robot_test import check_controller, check_parameters, controllers_in, RobotSoftware
 
 CONFIG = 'single_controllers.yaml'
 # These controllers have to keep the robot where it is. The others move it on their own.
@@ -17,6 +17,10 @@ def robot(tmp_path_factory):
             'panda_arm.urdf.xacro', ['robot_ip:=2', 'hand:=false'], CONFIG,
             ['franka_control2', 'franka_control2_node'])
         yield software
+
+
+def test_parameters(robot):
+    check_parameters(robot, CONFIG)
 
 
 def test_force_torque_sensor(robot):

@@ -49,6 +49,8 @@ For both sim and real robots, all 3 major interfaces are defined: joint torque, 
 ## MuJoCo files
 The MuJoCo files can be found under the `mujoco/franka` folder of the package. By default, the robots have gravity compensation enabled, which is toggled by the `gravcomp="1"` argument in each of the bodies. This is because the real Panda robot also has gravity compensation by default.
 
+Visual meshes have to be in geom group 0 or 1. The viewer of `mujoco_ros_pkgs` hides group 2 by default; press `2` in the MuJoCo window to show it.
+
 The `scene.xml` is the default MuJoCo scene that is loaded up by the one-arm simulation. This is where you would place objects other than the robot. For the single-arm case, please take a look at `panda.xml` and `scene.xml`; it should be fairly straightforward what it does.
 
 For the multi-arm case, you need to define all the arms that you plan to use in a single `xml` file, like in the case of `mj_dual`. In this file, Each robot's section is commented accordingly. 

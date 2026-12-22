@@ -90,7 +90,9 @@ The wrenches have the sign of `libfranka`: forces that the robot applies to the 
 ### franka_tests
 Tests that do not need a robot. `test_launch_files.py` starts all launch files of the real robot on mock hardware. The other tests run the real driver, the broadcasters and all controllers from the configuration files in `franka_bringup`. For these, the driver is compiled with a fake `Robot` class (`fake_robot/`), which simulates the joints instead of connecting to a robot. It does not reproduce the dynamics or the safety checks of a real robot, so passing tests do not replace careful first runs on the real one.
 
-When you add a controller to `single_controllers.yaml` or `dual_controllers.yaml`, it is tested automatically.
+`test_simulation.py` and `test_simulation_scenarios.py` start the MuJoCo simulations without a window. They run their controllers and grippers, check the Jacobians and the external wrench, and move the robots with MoveIt.
+
+When you add a controller to one of the config files of `franka_bringup`, it is tested automatically.
 
 ### franka_semantic_components
 A `SemanticComponentInterface` wrapper for processing the robot model and state data that is updated at 1khz from the main `franka_hardware` package. This provides the interfaces for those data that you can use in your `ros2_control` controllers.

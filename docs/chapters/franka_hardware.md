@@ -6,7 +6,9 @@ Each configuration has a dedicated flavor of `franka_hardware`. The real robot i
     Interface for connecting to $n \geq 1$ Panda robots. 
 The corresponding MuJoCo alternative is:
 - `FrankaMjHardwareSystem` implemented in `franka_mj_hardware_system.cpp/h`.
-    Interface for simulating $n\geq 1$ Panda robots, and inherits from the `mujoco_ros2_control::MujocoRos2SystemInterface`. 
+    Interface for simulating $n\geq 1$ Panda robots, and inherits from the `mujoco_ros::control::MujocoRosSystemInterface`. 
+- `FrankaMjControlPlugin` implemented in `franka_mj_control_plugin.cpp/h`.
+    Plugin of the MuJoCo server that loads the simulated robots and runs the controller manager. It sets the clock of the controller manager to the simulation time in every step, so the controllers get exact periods.
 
 While the low-level implementations are different, with the real one using `libfranka` and the simulation using MuJoCo, the exposed interfaces on the ROS2 level are the same, i.e. you can run the exact same controller that you write for the real robot on the simulated robot, and vice versa. 
 
@@ -48,7 +50,7 @@ To publish it with the standard broadcaster, run:
 ``` bash
 ros2 run controller_manager spawner force_torque_sensor_broadcaster --param-file $(ros2 pkg prefix --share franka_bringup)/config/real/single_controllers.yaml
 ```
-The simulated robots do not have this sensor yet.
+The simulated robots have this sensor as well, with the same sign. The simulated wrench is calculated from the exact forces of the simulation, without the friction of the joints. Forces at the joint limits are included.
 
 ### Error recovery
 As the robot runs, it may run into various errors (e.g. joint velocity violation, etc.), which will abort the currently running control loop. In this case, you can recover the robot from the error without having to restart the framework by publishing an empty service to the error recovery node. In the terminal, this looks like:
@@ -70,11 +72,14 @@ While the `ModelSim` class' inherited functions all have arguments, they are not
 An important caveat is the gravity and Coriolis-related functions. Since these values are simply presented as a summed array in `qfrc_bias` in MuJoCo, it is difficult to ascertain the accuracy of these functions. For Coriolis, it simply returns `qfrc_bias - qfrc_gravcomp`, while gravity just returns `qfrc_gravcomp`. 
 
 `FrankaState` published by the simulation is not fully populated. Currently, only the following parameters are:
-- `q`
-- `dq`
-- `tau_J`
-- `O_T_EE`
-- `O_F_ext_hat_K` (untested)
+- `q`, `dq` and `tau_J`, and their desired values `q_d`, `dq_d` and `tau_J_d`
+- `theta` and `dtheta`, which are equal to `q` and `dq`, since the simulated joints are rigid
+- `O_T_EE`, the pose of the end effector. This is the site `<ns>_ee_site` of the MuJoCo model: the tool center point of the hand, like on the real robot, or the flange in the models without a hand
+- `F_T_EE`, `F_T_NE`, `NE_T_EE` and `EE_T_K`. The end effector is the site above, and the stiffness frame is the same as the end effector
+- `O_T_EE_d`, `O_T_EE_c` and `O_dP_EE_d`
+- `tau_ext_hat_filtered`, `O_F_ext_hat_K` and `K_F_ext_hat_K`, with the sign of `libfranka`: what the robot applies to the environment is positive
+- `robot_mode`, `control_command_success_rate` and `time`
+
 More state values will be added based on need/request.
 
 You can change the initial pose of the robot by setting the `initial_position` parameter in the `ros2_control.xacro` file of the robot setup that you wish to load. These values are then processed at `initSim` stage, and used to set `mjData* d->qpos` of the individual joints to that value.
@@ -83,7 +88,7 @@ The simulated robot only supports joint-level states and commands, i.e. joint to
 
 The `FrankaMjHardwareSystem` has a few differences to the real one:
 - `initSim`
-This function is inherited from the base class `mujoco_ros2_control::MujocoRos2SystemInterface`. It is where `const mjModel* m` and `mjData* d` variables are passed and assigned to the class.
+This function is inherited from the base class `mujoco_ros::control::MujocoRosSystemInterface`. It is where `const mjModel* m` and `mjData* d` variables are passed and assigned to the class.
 `RobotSim` class instances are created here, and `populateIndices` is executed to figure out the indices of the robot's various bodies, joints, actuators, sites, etc., corresponding to the `ns` argument passed to the **xacro** file. This is also the reason why your robot's name in the MuJoCo `xml` file must match the **xacro's `ns` value**. 
 Naturally, it does not start parameter service nodes or error recovery service nodes.
 

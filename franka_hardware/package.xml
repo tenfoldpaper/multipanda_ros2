@@ -11,7 +11,9 @@
 
   <depend>rclcpp</depend>
   <depend>rclcpp_lifecycle</depend>
-  <depend>mujoco_ros2_control</depend>
+  <depend>controller_manager</depend>
+  <depend>mujoco_ros</depend>
+  <depend>mujoco_ros_control</depend>
   <depend>franka_msgs</depend>
   <depend>hardware_interface</depend>
   <depend>pluginlib</depend>

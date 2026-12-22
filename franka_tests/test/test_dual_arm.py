@@ -3,7 +3,7 @@ from broadcaster_checks import (check_force_torque_sensor, check_force_torque_se
                                 check_standard_topics)
 from franka_msgs.msg import FrankaModel
 import pytest
-from robot_test import check_controller, controllers_in, RobotSoftware
+from robot_test import check_controller, check_parameters, controllers_in, RobotSoftware
 
 CONFIG = 'dual_controllers.yaml'
 ARMS = {'left': 1, 'right': 2}
@@ -18,6 +18,10 @@ def robot(tmp_path_factory):
              'hand_1:=true', 'hand_2:=true'],
             CONFIG, ['controller_manager', 'ros2_control_node'])
         yield software
+
+
+def test_parameters(robot):
+    check_parameters(robot, CONFIG)
 
 
 @pytest.mark.parametrize('arm', ARMS)

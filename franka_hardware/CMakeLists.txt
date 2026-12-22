@@ -23,7 +23,7 @@ if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
 endif()
 
 option(CHECK_TIDY "Adds clang-tidy tests" OFF)
-option(BUILD_SIM "Builds the MuJoCo simulation hardware (needs mujoco_ros2_control)" ON)
+option(BUILD_SIM "Builds the MuJoCo simulation hardware (needs mujoco_ros_control)" ON)
 
 # find dependencies
 find_package(ament_cmake REQUIRED)
@@ -32,7 +32,9 @@ find_package(rclcpp_action REQUIRED)
 find_package(rclcpp_components REQUIRED)
 find_package(rclcpp_lifecycle REQUIRED)
 if(BUILD_SIM)
-  find_package(mujoco_ros2_control REQUIRED)
+  find_package(controller_manager REQUIRED)
+  find_package(mujoco_ros REQUIRED)
+  find_package(mujoco_ros_control REQUIRED)
 endif()
 find_package(std_srvs REQUIRED)
 find_package(franka_msgs REQUIRED)
@@ -93,6 +95,7 @@ pluginlib_export_plugin_description_file(hardware_interface franka_hardware.xml)
 if(BUILD_SIM)
 add_library(franka_mj_hardware 
   SHARED
+  src/sim/franka_mj_control_plugin.cpp
   src/sim/franka_mj_hardware_system.cpp
   src/sim/robot_sim.cpp
   src/sim/gripper_sim_action_server.cpp
@@ -111,7 +114,9 @@ target_include_directories(franka_mj_hardware PUBLIC
 
 ament_target_dependencies(
   franka_mj_hardware
-  "mujoco_ros2_control"
+  "controller_manager"
+  "mujoco_ros"
+  "mujoco_ros_control"
   "hardware_interface"
   "rclcpp"
   "rclcpp_components"
@@ -130,14 +135,15 @@ target_link_libraries(
   ${YAML_CPP_LIBRARIES}
 )
 
-pluginlib_export_plugin_description_file(mujoco_ros2_control franka_mj_hardware.xml)
+pluginlib_export_plugin_description_file(mujoco_ros_control franka_mj_hardware.xml)
+pluginlib_export_plugin_description_file(mujoco_ros franka_mj_control_plugin.xml)
 
 install(
         TARGETS franka_mj_hardware
         DESTINATION lib
 )
 ament_export_libraries(franka_mj_hardware)
-ament_export_dependencies(mujoco_ros2_control)
+ament_export_dependencies(controller_manager mujoco_ros mujoco_ros_control)
 endif()
 
 # Install scripts

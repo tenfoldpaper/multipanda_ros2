@@ -16,10 +16,13 @@ class RobotSim{
 public:
     RobotSim() = delete;
     RobotSim(std::string& robot_name, bool has_gripper) : robot_name_(robot_name), has_gripper_(has_gripper) {}
-    ~RobotSim();
+    ~RobotSim() = default;
     franka_hardware::ModelSim* getModel();
     bool populateIndices();
     franka::RobotState populateFrankaState();
+    /// Stores the constraint torques of the last simulation step, without the friction of the joints.
+    /// Has to be called after a step: the forces of the single constraints are not valid during it.
+    void updateConstraintTorques();
 
 private:
     std::string robot_name_;
@@ -50,6 +53,7 @@ private:
     std::array<double, 7> qfrc_bias_; // coriolis + gravity
     std::array<double, 42> zeroJacobian_;
     std::array<double, 42> bodyJacobian_;
+    std::array<double, 7> constraint_torques_{}; // contacts, joint limits etc., without joint friction
     std::vector<mjtNum> xfrc_joint_torque_; // J^T * xfrc_applied (nv x 1), e.g. GUI perturbations
     std::unique_ptr<ModelSim> franka_hardware_model_; // 
     const int kNumberOfJoints = 7;

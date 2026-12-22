@@ -1,4 +1,4 @@
+# Pinned to commit 3529d12a (release v2.2.0 of the branch hybrid-main). It does not follow the branch.
 [submodule "mujoco_ros_pkgs"]
 	path = mujoco_ros_pkgs
-	url = https://github.com/tenfoldpaper/mujoco_ros_pkgs
-	branch = wip_ros_control_humble
+	url = https://github.com/ubi-agni/mujoco_ros_pkgs

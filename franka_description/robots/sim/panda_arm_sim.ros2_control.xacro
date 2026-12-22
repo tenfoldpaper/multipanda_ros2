@@ -32,6 +32,20 @@
       <xacro:configure_joint joint_name="${ns}_joint6" initial_position="${initial_positions_list[5]}"/>
       <xacro:configure_joint joint_name="${ns}_joint7" initial_position="${initial_positions_list[6]}"/>
 
+      <!-- External wrench (K_F_ext_hat_K), acting on and expressed in the end effector frame, like the real robot -->
+      <xacro:macro name="configure_force_torque_sensor" params="sensor_name">
+        <sensor name="${sensor_name}">
+          <state_interface name="force.x"/>
+          <state_interface name="force.y"/>
+          <state_interface name="force.z"/>
+          <state_interface name="torque.x"/>
+          <state_interface name="torque.y"/>
+          <state_interface name="torque.z"/>
+        </sensor>
+      </xacro:macro>
+
+      <xacro:configure_force_torque_sensor sensor_name="${ns}_force_torque_sensor"/>
+
     </ros2_control>
   </xacro:macro>
 </robot>

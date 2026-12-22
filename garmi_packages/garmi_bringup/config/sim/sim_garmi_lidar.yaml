@@ -2,40 +2,45 @@ mujoco_server:
   ros__parameters:
     MujocoPlugins:
       names:
-      - mujoco_ros2_sensors
-      - mujoco_ros2_control
-      mujoco_ros2_sensors:
-        type: mujoco_ros::sensors::MujocoRos2SensorsPlugin
-      mujoco_ros2_control:
-        type: mujoco_ros2_control::MujocoRos2ControlPlugin
-        hardware:
-          type: mujoco_ros_control/RobotHW
-          control_period: 0.001
-        params:
-          namespace: ""
-          robot_description_node: "robot_state_publisher"
-          robot_description: "robot_description"
-    
-# The indentation must reflect the namespace argument given under mujoco_ros2_control part above.
+        - mujoco_ros_laser
+        - mujoco_ros_control
+      mujoco_ros_control:
+        type: franka_hardware/FrankaMjControlPlugin
+      mujoco_ros_laser:
+        type: mujoco_ros_laser/LaserPlugin
+        sensors:
+          - lidar_front
+          - lidar_back
+        lidar_front:
+          site_attached: lidar_front_scan
+          frame_id: lidar_front
+          update_rate: 10.0
+          min_range: 0.2
+          max_range: 12.0
+          range_resolution: 0.01
+          angular_resolution: 0.007853981633974483 # 0.45 degrees in rad
+          min_angle: 0.0
+          max_angle: 6.283185307179586
+        lidar_back:
+          site_attached: lidar_back_scan
+          frame_id: lidar_back
+          update_rate: 10.0
+          min_range: 0.2
+          max_range: 12.0
+          range_resolution: 0.01
+          angular_resolution: 0.007853981633974483 # 0.45 degrees in rad
+          min_angle: 0.0
+          max_angle: 6.283185307179586
+
+# Every plugin has its own node, which reads its parameters from here.
+/mujoco_server/mujoco_ros_control:
+  ros__parameters:
+    namespace: ""
+    robot_description_node: "robot_state_publisher"
+    robot_description: "robot_description"
+# The indentation must reflect the namespace argument given under the parameters of mujoco_ros_control above.
 # e.g. if there is a namespace,called foo, the root must be foo, followed by controller_manager and mujoco_server.
 # if there is no namespace, then the root would just be controller_manager.
-
-mujoco_ros2_sensors:
-  ros__parameters:
-    test_name: MujocoRos2SensorsName
-    lidars:
-      - lidar_front
-      - lidar_back
-    lidar_front:
-      max: 12.0
-      min: 0.2
-      rf_count: 8
-      angle: 0.007853981633974483 # 0.45 degrees in rad
-    lidar_back:
-      max: 12.0
-      min: 0.2
-      rf_count: 8
-      angle: 0.007853981633974483 # 0.45 degrees in rad
 
 controller_manager:
   ros__parameters:

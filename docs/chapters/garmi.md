@@ -23,7 +23,7 @@ The main xacro file, `garmi_sim.urdf.xacro` makes direct references to `franka_d
 
 The MuJoCo XML file is self-contained, as GARMI's model was built up separately from the original Panda MuJoCo XML. Though, it could be configured to look for common elements such as the mesh `.dae` files from `franka_description`. Nonetheless, given MuJoCo's relative inflexibility compared to `xacro` in performing functions and variable references, this might be more trouble than it is worth.
 
-`garmi_base_mjros.ros2_control.xacro` and `garmi_head_mjros.ros2_control.xacro` show how you can use the default `mujoco_ros2_control_system/MujocoRos2System` to easily create `ros2_control` interfaces for simple actuated components. No dedicated `SystemInterface` needs to be written in such cases, when all you are interested in are joint-level sensor data and actuator commands.
+`garmi_base_mjros.ros2_control.xacro` and `garmi_head_mjros.ros2_control.xacro` show how you can use the default `mujoco_ros_control/MujocoRosSystem` to easily create `ros2_control` interfaces for simple actuated components. No dedicated `SystemInterface` needs to be written in such cases, when all you are interested in are joint-level sensor data and actuator commands.
 
 By referring to this package, you can easily create your own custom Panda configurations comprised of additional DOF components, like a more sophisticated gripper or mobile bases.
 

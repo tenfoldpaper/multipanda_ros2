@@ -10,11 +10,9 @@ This project significantly expands upon the original `franka_ros2` from the comp
 Additionally, multi-arm mujoco simulation has been integrated, meaning you can now run the same controller on both simulated and real robots. 
 The simulation is designed as a plugin to the [`mujoco_ros_pkg`](https://github.com/ubi-agni/mujoco_ros_pkgs/). 
 
-**The current version relies on a [fork of the repository](https://github.com/tenfoldpaper/mujoco_ros_pkgs)**, which implements the `ros2_control` plugin as well as a generic `SystemInterface` for simple robot setups (e.g. a Panda arm mounted on a mobile base). This means, you should install the fork, not the original repo, until the two have been merged.
+It uses the unmodified upstream repository, which is included as a submodule and pinned to version 2.2.0 (commit `3529d12`), with MuJoCo 4.2.0. Its generic `SystemInterface` is used for simple robot setups (e.g. a Panda arm mounted on a mobile base).
 
 Work is ongoing to integrate FR3 into the architecture.
-
-> **Jazzy migration status:** the real Panda packages run on Jazzy. The MuJoCo packages are not ported yet, so the simulation launch files only work on the `humble` branch for now.
 
 ## Documentation
 
@@ -36,12 +34,12 @@ More thorough information is available in the documentation.
     * Same as the real robot, except Cartesian command interface is not available, and there is no plan to implement this for now.
     * Gripper server with identical interface to the real gripper (i.e. action servers)
     * Example controllers for the real single-arm listed above, that correspond to those interfaces, work out of the box.
-    * FrankaState implements the basics: torque, joint position/velocity, `O_T_EE` and `O_F_ext_hat`.
+    * FrankaState implements the basics: torque, measured and desired joint position/velocity, `O_T_EE` and the external wrench, which is also available as a force/torque sensor.
     * Model provides all the existing functions: `pose`, `zeroJacobian`, `bodyJacobian`, `mass`, `gravity`, `coriolis`.
         * Gravity for now just returns the corresponding `qfrc_gravcomp` force from mujoco.
         * Coriolis = `qfrc_bias - qfrc_gravcomp`
     * Camera is available as part of `mujoco_ros_pkg`'s features. You can simply add a `<camera>` object in your mujoco XML file, and the package will handle them.
-    * With the forked repository's `mujoco_ros2_control_system` package, you can easily add components with additional degrees of freedom to your robot. Take a look at `garmi_packages/garmi_description/robots/*.ros2_control.xacro` for an example on how to do this.
+    * With `mujoco_ros_control/MujocoRosSystem` of `mujoco_ros_pkgs`, you can easily add components with additional degrees of freedom to your robot. Take a look at `garmi_packages/garmi_description/robots/*.ros2_control.xacro` for an example on how to do this.
 
 ## Known issues
 * The default `franka_moveit_config` package depends on `warehouse_ros_mongo`, which has been deprecated. It has been changed to `warehouse_ros_sqlite` for now to ensure that `rosdep install` works properly. For now, please refer to this discussion [here](https://discourse.ros.org/t/fixing-moveit2-humble-moveit-ros-benchmarks-package/32048) for a potential solution; once a proper solution has been identified, it will be added.
@@ -65,10 +63,14 @@ cd multipanda_ros2
 ```
 Default config allows for communication in the network, gpu access, display forwarding for GUI applications, hardware devices, etc. By default the script opens a bash shell inside the container as a developer user (password can be modified in `tools/entrypoint.sh`) in ros2 workspace under ~/multipanda_ws. The developer user gets the UID and GID of your host user when the container starts, so files created in the mounted repository belong to you.
 
-5. Build ROS2 packages with (the MuJoCo packages are skipped until they are ported to Jazzy):
+5. Build ROS2 packages with:
 ```
-colcon build --packages-ignore-regex 'mujoco_ros.*' --cmake-args -DCMAKE_BUILD_TYPE=Release -DBUILD_SIM=OFF
+colcon build --cmake-args -DCMAKE_BUILD_TYPE=Release
 ```
+* To build only the packages for the real robot, without the simulation, run this instead:
+    ```
+    colcon build --packages-ignore-regex 'mujoco_ros.*' --cmake-args -DCMAKE_BUILD_TYPE=Release -DBUILD_SIM=OFF
+    ```
 * In case there are some problems with missing packages, try running the following commands inside the container before `colcon build`:
     ```
     sudo apt update && \
@@ -81,6 +83,7 @@ source ~/multipanda_ws/install/setup.bash && \
 ros2 launch franka_bringup franka.launch.py robot_ip:=none use_fake_hardware:=true use_rviz:=true
 ```
 * This should open up RViz with one Franka Panda arm on mock hardware, no robot needed
+* To start the MuJoCo simulation, run `ros2 launch franka_bringup franka_sim.launch.py unpause:=true`. Without `unpause:=true`, it starts paused; press space in the MuJoCo window to run it.
 * To open the docker container in additional terminal, use *docker exec* command:
     ```
     docker exec -it --user developer multipanda-jazzy-$(id -un) bash
@@ -91,8 +94,18 @@ ros2 launch franka_bringup franka.launch.py robot_ip:=none use_fake_hardware:=tr
     - For RT kernel and robot connection, run
         - `/opt/libfranka/bin/communication_test <robot-ip>`
 
+### Updating an existing installation
+The simulator submodule has moved to another repository and the docker image contains MuJoCo now, so both have to be updated:
+```
+git submodule sync && git submodule update --init
+./tools/setup_env
+docker rm -f multipanda-jazzy-$(id -un)
+./run
+```
+`./run` restarts an existing container with its old image, so the container has to be removed once. Stop the robot first. This also deletes everything stored only inside the container, such as the `build`, `install` and `log` folders, so build the workspace again afterwards. The repository itself is mounted from the host and stays.
+
 ## Tests
-`franka_tests` starts all launch files of the real robot on mock hardware. It also runs the real driver and all controllers, connected to a fake robot. After building, run:
+`franka_tests` starts all launch files of the real robot on mock hardware. It also runs the real driver and all controllers, connected to a fake robot, and the MuJoCo simulations with their controllers. After building, run:
 ```
 colcon test --packages-select franka_tests --event-handlers console_direct+ --ctest-args -j2
 colcon test-result --verbose
@@ -129,7 +142,7 @@ On a computer running Ubuntu 22.04 and real-time kernel (if you wish to use it w
         ```
 
 3. Build MuJoCo **3.2.0** (required by `mujoco_ros_pkg`) from source by following the [instructions][mujoco-instructions].
-4. Install `mujoco_ros_pkg`, specifically [this fork](https://github.com/tenfoldpaper/mujoco_ros_pkgs).
+4. Install `mujoco_ros_pkg`, specifically [this fork](https://github.com/tenfoldpaper/mujoco_ros_pkgs), which the `humble` branch uses.
 6. Clone this repository (i.e. the multipanda) into your workspace's `src` folder.
 7. Install the dependencies by running this rosdep command from the workspace root: 
     

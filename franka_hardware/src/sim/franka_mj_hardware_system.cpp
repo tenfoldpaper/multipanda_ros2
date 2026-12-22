@@ -19,6 +19,7 @@
 #include <exception>
 #include <thread>
 
+#include <Eigen/Core>
 #include <franka/exception.h>
 #include <hardware_interface/handle.hpp>
 #include <hardware_interface/hardware_info.hpp>
@@ -155,18 +156,72 @@ bool FrankaMjHardwareSystem::initSim(
         }
         
     }
+    if(!checkSensors()){
+        return false;
+    }
     RCLCPP_INFO(getLogger(), "Robot successfully initialized!");
     return true;
   }
-CallbackReturn FrankaMjHardwareSystem::on_init(const hardware_interface::HardwareInfo& info) {
-  if (hardware_interface::SystemInterface::on_init(info) != CallbackReturn::SUCCESS) {
-    return CallbackReturn::ERROR;
-  }
 
-  return CallbackReturn::SUCCESS;
+bool FrankaMjHardwareSystem::checkSensors() {
+  for (const auto& sensor : info_.sensors) {
+    if (getSensorArm(sensor.name) == nullptr) {
+      RCLCPP_FATAL(getLogger(), "Sensor '%s' does not belong to any arm. Its name has to start with '<ns>_'.",
+                   sensor.name.c_str());
+      return false;
+    }
+    for (const auto& state_interface : sensor.state_interfaces) {
+      if (std::find(external_wrench_names.begin(), external_wrench_names.end(), state_interface.name) ==
+          external_wrench_names.end()) {
+        RCLCPP_FATAL(getLogger(), "Sensor '%s' has unexpected state interface '%s'",
+                     sensor.name.c_str(), state_interface.name.c_str());
+        return false;
+      }
+    }
+  }
+  return true;
 }
 
+ArmContainer* FrankaMjHardwareSystem::getSensorArm(const std::string& sensor_name) {
+  ArmContainer* sensor_arm = nullptr;
+  size_t match_length = 0;
+  for (auto& [robot_name, arm] : arms_) {
+    // The longest match wins, in case one arm is called "arm" and the other one "arm_2"
+    if (startsWith(sensor_name, robot_name + "_") && robot_name.size() >= match_length) {
+      sensor_arm = &arm;
+      match_length = robot_name.size();
+    }
+  }
+  return sensor_arm;
+}
 
+void FrankaMjHardwareSystem::setDesiredState(ArmContainer& arm) {
+  auto& state = arm.hw_franka_robot_state_;
+  // Without a commanded value, the desired state follows the measured one, like on the real robot
+  state.q_d = arm.control_mode_ == ControlMode::JointPosition ? arm.hw_commands_joint_position_ : state.q;
+  state.dq_d = arm.control_mode_ == ControlMode::JointVelocity ? arm.hw_commands_joint_velocity_ : state.dq;
+  if (arm.control_mode_ == ControlMode::JointTorque) {
+    state.tau_J_d = arm.hw_commands_joint_effort_;
+  } else {
+    state.tau_J_d.fill(0);
+  }
+  state.O_T_EE_d = state.O_T_EE;
+  state.O_T_EE_c = state.O_T_EE;
+  const auto jacobian = arm.robot_->getModel()->zeroJacobian(franka::Frame::kEndEffector, state);
+  Eigen::Map<Eigen::Matrix<double, 6, 1>>(state.O_dP_EE_d.data()) =
+      Eigen::Map<const Eigen::Matrix<double, 6, 7>>(jacobian.data()) *
+      Eigen::Map<const Eigen::Matrix<double, 7, 1>>(state.dq_d.data());
+
+  const bool is_controlled = arm.control_mode_ != ControlMode::None;
+  state.robot_mode = is_controlled ? franka::RobotMode::kMove : franka::RobotMode::kIdle;
+  state.control_command_success_rate = is_controlled ? 1.0 : 0.0;
+}
+
+void FrankaMjHardwareSystem::updateConstraintTorques() {
+  for (auto& [robot_name, arm] : arms_) {
+    arm.robot_->updateConstraintTorques();
+  }
+}
 
 std::vector<StateInterface> FrankaMjHardwareSystem::export_state_interfaces() {
   std::vector<StateInterface> state_interfaces;
@@ -180,7 +235,7 @@ std::vector<StateInterface> FrankaMjHardwareSystem::export_state_interfaces() {
       info_.joints[i].name, hardware_interface::HW_IF_EFFORT,  &arms_[get_ns(info_.joints[i].name)].hw_efforts_.at(get_joint_no(info_.joints[i].name))));
   }
 
-  for(auto arm_container_pair : arms_){
+  for(auto& arm_container_pair : arms_){  // by reference: the interfaces point into arms_
     auto &arm = arm_container_pair.second;
     state_interfaces.emplace_back(StateInterface(
         arm.robot_name_, k_robot_state_interface_name,
@@ -190,6 +245,15 @@ std::vector<StateInterface> FrankaMjHardwareSystem::export_state_interfaces() {
         arm.robot_name_, k_robot_model_interface_name,
         reinterpret_cast<double*>(  // NOLINT(cppcoreguidelines-pro-type-reinterpret-cast)
             &model_pointers_[arm_container_pair.first])));
+  }
+
+  for (const auto& sensor : info_.sensors) {
+    auto& wrench = getSensorArm(sensor.name)->hw_external_wrench_;
+    for (const auto& state_interface : sensor.state_interfaces) {
+      const auto name = std::find(external_wrench_names.begin(), external_wrench_names.end(), state_interface.name);
+      state_interfaces.emplace_back(StateInterface(
+          sensor.name, state_interface.name, &wrench.at(std::distance(external_wrench_names.begin(), name))));
+    }
   }
   return state_interfaces;
 }
@@ -242,6 +306,8 @@ hardware_interface::return_type FrankaMjHardwareSystem::read(const rclcpp::Time&
       model_pointers_[arm_container_pair.first] = arm.robot_->getModel();
     }
     arm.hw_franka_robot_state_ = arm.robot_->populateFrankaState();
+    setDesiredState(arm);
+    arm.hw_external_wrench_ = arm.hw_franka_robot_state_.K_F_ext_hat_K;
     arm.hw_positions_ = arm.hw_franka_robot_state_.q;
     arm.hw_velocities_ = arm.hw_franka_robot_state_.dq;
     arm.hw_efforts_ = arm.hw_franka_robot_state_.tau_J;
@@ -582,4 +648,4 @@ void set_velocity_servo(const mjModel* m,int actuator_no,double kv)
 #include "pluginlib/class_list_macros.hpp"
 // NOLINTNEXTLINE
 PLUGINLIB_EXPORT_CLASS(franka_hardware::FrankaMjHardwareSystem,
-                       mujoco_ros2_control::MujocoRos2SystemInterface)
+                       mujoco_ros::control::MujocoRosSystemInterface)

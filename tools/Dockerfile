@@ -12,6 +12,7 @@ ENV PIP_DISABLE_PIP_VERSION_CHECK=1
 
 # libfranka 0.9.2 is the last release that supports the Panda (FER)
 ARG LIBFRANKA_VERSION=0.9.2
+ARG MUJOCO_VERSION=4.2.0
 
 # *********************************************************
 # Core Ubuntu Packages
@@ -24,7 +25,7 @@ RUN (userdel -r ubuntu 2>/dev/null || true) && \
     nano net-tools lsof pulseaudio iputils-ping iproute2 \
     clang clang-format clang-tidy \
     libpoco-dev libeigen3-dev libyaml-cpp-dev libboost-thread-dev libboost-chrono-dev \
-    libgl1 libgl1-mesa-dri \
+    libgl1 libgl1-mesa-dri libegl-dev libglfw3-dev \
     python3-pip python3-argcomplete python3-serial python3-matplotlib python3-scipy python3-pytest \
     && ln -sf /usr/bin/python3 /usr/bin/python \
     && rm -rf /var/lib/apt/lists/*
@@ -68,6 +69,7 @@ RUN add-apt-repository -y ppa:dqrobotics-dev/release && \
     ros-jazzy-controller-interface \
     ros-jazzy-controller-manager \
     ros-jazzy-force-torque-sensor-broadcaster \
+    ros-jazzy-forward-command-controller \
     ros-jazzy-generate-parameter-library \
     ros-jazzy-hardware-interface \
     ros-jazzy-hardware-interface-testing \
@@ -79,6 +81,8 @@ RUN add-apt-repository -y ppa:dqrobotics-dev/release && \
     ros-jazzy-launch-testing \
     ros-jazzy-moveit \
     ros-jazzy-nav-msgs \
+    ros-jazzy-py-binding-tools \
+    ros-jazzy-pybind11-vendor \
     ros-jazzy-realtime-tools \
     ros-jazzy-ros2-control \
     ros-jazzy-ros2-control-test-assets \
@@ -97,6 +101,28 @@ RUN add-apt-repository -y ppa:dqrobotics-dev/release && \
     ros-jazzy-warehouse-ros-sqlite \
     ros-jazzy-xacro \
     && rm -rf /var/lib/apt/lists/*
+
+# *********************************************************
+# MuJoCo
+# *********************************************************
+# Installed to /opt/mujoco
+# mujoco_ros_pkgs 2.2.0 works with MuJoCo 4.2.0, but was written for 3.17.0: it looks for the
+# library by the file name of 3.17.0, and rejects the version of the CMake config of 4.2.0, which
+# 3.17.0 does not have. So provide the library under this name as well and remove the CMake config.
+RUN MUJOCO_FILE=mujoco-${MUJOCO_VERSION}-linux-$(uname -m).tar.gz && \
+    cd /tmp && \
+    wget -q https://github.com/google-deepmind/mujoco/releases/download/${MUJOCO_VERSION}/${MUJOCO_FILE} \
+            https://github.com/google-deepmind/mujoco/releases/download/${MUJOCO_VERSION}/${MUJOCO_FILE}.sha256 && \
+    sha256sum --check ${MUJOCO_FILE}.sha256 && \
+    mkdir /opt/mujoco && \
+    tar -xzf ${MUJOCO_FILE} -C /opt/mujoco --strip-components 1 --no-same-owner && \
+    rm ${MUJOCO_FILE} ${MUJOCO_FILE}.sha256 && \
+    ([ -e /opt/mujoco/lib/libmujoco.so.3.17.0 ] || \
+        cp -L /opt/mujoco/lib/libmujoco.so /opt/mujoco/lib/libmujoco.so.3.17.0) && \
+    rm -rf /opt/mujoco/lib/cmake && \
+    echo /opt/mujoco/lib > /etc/ld.so.conf.d/mujoco.conf && ldconfig
+
+ENV MUJOCO_DIR=/opt/mujoco
 
 # *********************************************************
 # Environment Config

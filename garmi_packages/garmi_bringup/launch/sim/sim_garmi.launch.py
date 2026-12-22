@@ -50,7 +50,7 @@ def generate_launch_description():
     if(load_gripper): # mujoco scene file must be manually adjusted since there's no way to pass parameters
         if(load_lidars):
             scene_file = 'garmi_lidar.xml'
-            yaml_config = 'sim_garmi_lidarless.yaml'
+            yaml_config = 'sim_garmi_lidar.yaml'
         else:
             scene_file = 'garmi.xml'
     else:
@@ -60,7 +60,7 @@ def generate_launch_description():
     xml_path = os.path.join(get_package_share_directory('garmi_description'), 'mujoco', 'garmi', 'assets', 'xml', scene_file)
     mjros_config_file = os.path.join(get_package_share_directory('garmi_bringup'), 'config', 'sim',
                                      yaml_config)
-    ns = ''     # this must match the namespace argument under mujoco_ros2_control in the plugin's parameter yaml file. 
+    ns = ''     # this must match the namespace argument of mujoco_ros_control in the plugin's parameter yaml file. 
                 # See the ros2_control_plugins_example_with_ns.yaml file for more details.
 
     # Robot state publisher setup
@@ -84,8 +84,8 @@ def generate_launch_description():
     # Joint state publisher setup
     jsp_source_list = [concatenate_ns(ns, 'joint_states', True)]
     if(load_gripper):
-        jsp_source_list.append(concatenate_ns(ns, 'left_gripper_sim_node/joint_states/joint_states', True))
-        jsp_source_list.append(concatenate_ns(ns, 'right_gripper_sim_node/joint_states/joint_states', True))
+        jsp_source_list.append(concatenate_ns(ns, 'left_gripper_sim_node/joint_states', True))
+        jsp_source_list.append(concatenate_ns(ns, 'right_gripper_sim_node/joint_states', True))
 
     node_joint_state_publisher = Node( # RVIZ dependency
             package='joint_state_publisher',
@@ -135,7 +135,8 @@ def generate_launch_description():
         Node( # RVIZ dependency
             package='controller_manager',
             executable='spawner',
-            arguments=['joint_state_broadcaster', '-c', concatenate_ns(ns, 'controller_manager', True)],
+            arguments=['joint_state_broadcaster', '-c', concatenate_ns(ns, 'controller_manager', True),
+                       '--param-file', mjros_config_file],
             output='screen',
         ),
         Node(package='rviz2',

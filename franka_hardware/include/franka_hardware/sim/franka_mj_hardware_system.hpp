@@ -30,7 +30,7 @@
 #include <mujoco/mujoco.h>
 
 
-#include "mujoco_ros2_control/mujoco_ros2_control_system_interface.hpp"
+#include <mujoco_ros_control/ros_two/mujoco_ros_system_interface.hpp>
 #include "franka_hardware/common/franka_executor.hpp"
 #include "franka_hardware/common/control_mode.h"
 #include "franka_hardware/common/helper_functions.hpp"
@@ -73,11 +73,12 @@ struct ArmContainer {
   std::array<double, 7> hw_positions_{0, 0, 0, 0, 0, 0, 0};
   std::array<double, 7> hw_velocities_{0, 0, 0, 0, 0, 0, 0};
   std::array<double, 7> hw_efforts_{0, 0, 0, 0, 0, 0, 0};
+  std::array<double, 6> hw_external_wrench_{0, 0, 0, 0, 0, 0};  // K_F_ext_hat_K
   bool switch_cm_ = false;
 
 };
 
-class FrankaMjHardwareSystem : public mujoco_ros2_control::MujocoRos2SystemInterface {
+class FrankaMjHardwareSystem : public mujoco_ros::control::MujocoRosSystemInterface {
  public:
   hardware_interface::return_type prepare_command_mode_switch(
       const std::vector<std::string>& start_interfaces,
@@ -93,7 +94,6 @@ class FrankaMjHardwareSystem : public mujoco_ros2_control::MujocoRos2SystemInter
                                        const rclcpp::Duration& period) override;
   hardware_interface::return_type write(const rclcpp::Time& time,
                                         const rclcpp::Duration& period) override;
-  CallbackReturn on_init(const hardware_interface::HardwareInfo& info) override;
   
   bool initSim(
     rclcpp_lifecycle::LifecycleNode::SharedPtr & model_nh,
@@ -101,6 +101,9 @@ class FrankaMjHardwareSystem : public mujoco_ros2_control::MujocoRos2SystemInter
     const mjModel* m,
     mjData* d,
     unsigned int & update_rate) override;
+
+  /// \brief Has to be called after each simulation step, see RobotSim::updateConstraintTorques.
+  void updateConstraintTorques();
 
   const size_t kNumberOfJoints = 7;
   size_t robot_count_;
@@ -135,6 +138,19 @@ class FrankaMjHardwareSystem : public mujoco_ros2_control::MujocoRos2SystemInter
 
   rclcpp::Clock clock_;
   static rclcpp::Logger getLogger();
+
+  /// \brief Checks the optional force/torque sensors, which are the same as those of the real robot.
+  bool checkSensors();
+
+  /// \brief Finds the arm that a <sensor> of the URDF belongs to, which is named <arm>_<suffix>.
+  /// \return nullptr if there is no such arm.
+  ArmContainer* getSensorArm(const std::string& sensor_name);
+
+  /// \brief Completes the state with the values that depend on the commands of the controllers.
+  static void setDesiredState(ArmContainer& arm);
+
+  // Same names as semantic_components::ForceTorqueSensor, in the order of K_F_ext_hat_K
+  const std::array<std::string, 6> external_wrench_names{"force.x","force.y","force.z","torque.x","torque.y","torque.z"};
 
   const std::string k_robot_state_interface_name{"robot_state"};
   const std::string k_robot_model_interface_name{"robot_model"};
