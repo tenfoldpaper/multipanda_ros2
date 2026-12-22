@@ -3,8 +3,8 @@
 # *********************************************************
 # One-click installer for development with multipanda_ros2
 #   Developed by: Jon Skerlj
-#   Last update: 04.02.2026
-#   Tested using Ubuntu 22.04
+#   Last update: 22.12.2026
+#   Tested using Ubuntu 24.04
 # *********************************************************
 
 # Exit script on error
@@ -41,16 +41,11 @@ while [[ $# -gt 0 ]]; do
 done
 
 # *********************************************************
-# Path and User Identity Detection (Dynamic UID/GID)
+# Path Detection
 # *********************************************************
 REPO_PATH="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
 REPO_NAME="$(basename "$REPO_PATH")"
 cd "$REPO_PATH"
-
-# Detect current user info for permission mapping
-USER_UID=$(id -u)
-USER_GID=$(id -g)
-DOCKER_ARGS+=(--build-arg USER_UID="$USER_UID" --build-arg USER_GID="$USER_GID")
 
 # Detect Architecture
 ARCH=$(uname -m)
@@ -142,7 +137,7 @@ if $DOCKER_CLEAN; then
     run_cmd docker system prune --force
 fi
 
-IMAGE_TAG="build-env:${REPO_NAME}-${TAG_ARCH}"
+IMAGE_TAG="build-env:${REPO_NAME}-jazzy-${TAG_ARCH}"
 echo "Building image: $IMAGE_TAG"
 
 run_cmd docker build \

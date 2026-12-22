@@ -1,160 +1,112 @@
 # =======================================================================================
-# Docker Development Environment for multipanda_ros2
+# Docker Development Environment for multipanda_ros2 (ROS 2 Jazzy)
+#
+# The image contains no user-specific data. The "developer" user is created by
+# entrypoint.sh when the container starts, with the UID/GID of the host user, so the same
+# image works for everyone.
 # =======================================================================================
-FROM ros:humble
+FROM ros:jazzy
 
-ENV DEBIAN_FRONTEND noninteractive
-ARG USER_UID=1000
-ARG USER_GID=1000
-ARG HOME_DIR=/home/developer
-ARG WS_NAME=multipanda_ws
+ENV DEBIAN_FRONTEND=noninteractive
+ENV PIP_DISABLE_PIP_VERSION_CHECK=1
+
+# libfranka 0.9.2 is the last release that supports the Panda (FER)
+ARG LIBFRANKA_VERSION=0.9.2
 
 # *********************************************************
-# User Identity & Core Ubuntu Packages
+# Core Ubuntu Packages
 # *********************************************************
-RUN groupadd --gid $USER_GID developer || true && \
-    useradd --uid $USER_UID --gid $USER_GID --create-home developer && \
+# The base image ships an "ubuntu" user with UID 1000, which would clash with host users.
+RUN (userdel -r ubuntu 2>/dev/null || true) && \
     echo 'root:install' | chpasswd && \
-    echo 'developer:123' | chpasswd && \
     apt-get update && apt-get install -y \
-    software-properties-common build-essential cmake git wget curl zip sudo \
-    nano net-tools lsof pulseaudio iputils-ping iproute2 libpoco-dev \
-    && adduser developer sudo \
-    # This line ensures the sudo group is active and requires the password you set
-    && echo '%sudo ALL=(ALL:ALL) ALL' >> /etc/sudoers \
+    software-properties-common build-essential cmake ninja-build git wget curl zip sudo gosu \
+    nano net-tools lsof pulseaudio iputils-ping iproute2 \
+    clang clang-format clang-tidy \
+    libpoco-dev libeigen3-dev libyaml-cpp-dev libboost-thread-dev libboost-chrono-dev \
+    libgl1 libgl1-mesa-dri \
+    python3-pip python3-argcomplete python3-serial python3-matplotlib python3-scipy python3-pytest \
+    && ln -sf /usr/bin/python3 /usr/bin/python \
     && rm -rf /var/lib/apt/lists/*
 
-# Set GCC-11 as the default compiler
-RUN apt-get update && apt-get install -y gcc-11 g++-11 && \
-    update-alternatives --install /usr/bin/gcc gcc /usr/bin/gcc-11 100 \
-    --slave /usr/bin/g++ g++ /usr/bin/g++-11
+# NumPy stays below 2, because the ROS 2 Jazzy Python packages are built against 1.26
+RUN python3 -m pip install --break-system-packages "numpy<2" panda-python
 
 # *********************************************************
-# Python Environment & Libraries
+# Source Builds
 # *********************************************************
-RUN apt-get update && apt-get install -y python3-pip && \
-    ln -s /usr/bin/python3 /usr/bin/python
+# libfranka (installed to /opt/libfranka)
+# <cstdint> is included explicitly, because 0.9.2 relies on older GCC versions doing so.
+RUN git clone --branch ${LIBFRANKA_VERSION} --depth 1 --recurse-submodules --shallow-submodules \
+        https://github.com/frankarobotics/libfranka.git /tmp/libfranka && \
+    cmake -S /tmp/libfranka -B /tmp/libfranka/build -G Ninja \
+        -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=OFF \
+        -DCMAKE_CXX_FLAGS="-include cstdint" \
+        -DCMAKE_INSTALL_PREFIX=/opt/libfranka && \
+    cmake --build /tmp/libfranka/build && \
+    cmake --install /tmp/libfranka/build && \
+    rm -rf /tmp/libfranka && \
+    echo /opt/libfranka/lib > /etc/ld.so.conf.d/libfranka.conf && ldconfig
 
-# Remove pip warning update messages
-ENV PIP_DISABLE_PIP_VERSION_CHECK 1
-
-RUN python3 -m pip install -U \
-    argcomplete pyserial \
-    matplotlib scipy playsound panda-python pytest
+ENV CMAKE_PREFIX_PATH=/opt/libfranka
 
 # *********************************************************
-# 3. Source Builds (MuJoCo, Eigen, Libfranka)
+# ROS 2 and Special Repositories
 # *********************************************************
-
-# Switch to root to install dependencies and system-level libraries
-USER root
-RUN mkdir -p $HOME_DIR/Libraries $HOME_DIR/source_code
-WORKDIR $HOME_DIR/source_code
-
-# MuJoCo 3.2.0
-RUN sudo apt-get update && sudo apt-get install -y \
-    libglfw3 libglfw3-dev libgl1-mesa-dev libxinerama-dev libxcursor-dev libxrandr-dev libxi-dev ninja-build zlib1g-dev clang-12 && \
-    git clone -b 3.2.0 https://github.com/google-deepmind/mujoco.git && \
-    cd mujoco && mkdir build && cd build && \
-    cmake .. -DCMAKE_INSTALL_PREFIX=$HOME_DIR/Libraries/mujoco && \
-    cmake --build . --parallel $(nproc) && cmake --install .
-
-# Eigen 3.3.9
-RUN curl -L https://gitlab.com/libeigen/eigen/-/archive/3.3.9/eigen-3.3.9.tar.gz -o eigen.tar.gz && \
-    tar -xzf eigen.tar.gz && cd eigen-3.3.9 && mkdir build && cd build && \
-    cmake .. && sudo make install
-
-# Libfranka 0.9.2
-RUN git clone https://github.com/frankaemika/libfranka.git && \
-    cd libfranka && git checkout 0.9.2 && git submodule update --init --recursive && \
-    mkdir build && cd build && \
-    cmake -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=OFF -DCMAKE_INSTALL_PREFIX=$HOME_DIR/Libraries/libfranka .. && \
-    cmake --build . --parallel $(nproc) && cmake --install .
-
-# Ensure the developer user owns the libraries we just built as root
-RUN chown -R developer:developer $HOME_DIR/Libraries
-# *********************************************************
-# ROS2 Workspace & Special Repositories
-# *********************************************************
-# Create Workspace Structure
-RUN mkdir -p $HOME_DIR/$WS_NAME/src
-WORKDIR $HOME_DIR/$WS_NAME/src
-
-# Install dqrobotics
-RUN add-apt-repository ppa:dqrobotics-dev/release && apt-get update && apt-get install libdqrobotics
-
-# Install the package dependencies
-RUN apt-get update -y && apt-get install -y --allow-unauthenticated \
-    software-properties-common \
-    clang-14 \
-    clang-format-14 \
-    clang-tidy-14 \
-    libqt5gui5 \
-    libqt5widgets5 \
-    libqt5core5a \
-    libgl1-mesa-glx \
-    libgl1-mesa-dri \
-    ros-humble-control-msgs \
-    ros-humble-xacro \
-    ros-humble-ament-cmake-clang-format \
-    ros-humble-ament-clang-format \
-    ros-humble-ament-flake8 \
-    ros-humble-ament-cmake-clang-tidy \
-    ros-humble-angles \
-    ros-humble-ros2-control \
-    ros-humble-realtime-tools \
-    ros-humble-control-toolbox \    
-    ros-humble-controller-manager \
-    ros-humble-hardware-interface \
-    ros-humble-hardware-interface-testing \
-    ros-humble-launch-testing \
-    ros-humble-generate-parameter-library \
-    ros-humble-controller-interface \
-    ros-humble-ros2-control-test-assets \
-    ros-humble-controller-manager \
-    ros-humble-moveit \
-    ros-humble-nav-msgs \
-    ros-humble-joint-state-publisher-gui \
-    ros-humble-camera-info-manager \
-    ros-humble-joint-state-publisher \
-    ros-humble-joint-state-broadcaster \
-    ros-humble-warehouse-ros-sqlite \
-    ros-humble-joint-trajectory-controller \
-    ros-humble-rqt \
-    ros-humble-joint-trajectory-controller \
-    ros-humble-rqt-common-plugins \
-    ros-humble-rqt-controller-manager \
-    ros-humble-rqt-robot-steering \
-    ros-humble-rqt-tf-tree \
-    ros-humble-rqt-graph \
-    ros-humble-rqt-reconfigure \
-    ros-humble-rqt-plot \
-    ros-humble-teleop-twist-keyboard \
-    ros-humble-joy \
-    ros-humble-teleop-twist-joy \
-    ros-humble-rosbridge-server \
+RUN add-apt-repository -y ppa:dqrobotics-dev/release && \
+    apt-get update && apt-get install -y \
+    libdqrobotics \
+    ros-jazzy-ament-clang-format \
+    ros-jazzy-ament-cmake-clang-format \
+    ros-jazzy-ament-cmake-clang-tidy \
+    ros-jazzy-ament-flake8 \
+    ros-jazzy-angles \
+    ros-jazzy-backward-ros \
+    ros-jazzy-camera-info-manager \
+    ros-jazzy-control-msgs \
+    ros-jazzy-control-toolbox \
+    ros-jazzy-controller-interface \
+    ros-jazzy-controller-manager \
+    ros-jazzy-force-torque-sensor-broadcaster \
+    ros-jazzy-generate-parameter-library \
+    ros-jazzy-hardware-interface \
+    ros-jazzy-hardware-interface-testing \
+    ros-jazzy-joint-state-broadcaster \
+    ros-jazzy-joint-state-publisher \
+    ros-jazzy-joint-state-publisher-gui \
+    ros-jazzy-joint-trajectory-controller \
+    ros-jazzy-joy \
+    ros-jazzy-launch-testing \
+    ros-jazzy-moveit \
+    ros-jazzy-nav-msgs \
+    ros-jazzy-realtime-tools \
+    ros-jazzy-ros2-control \
+    ros-jazzy-ros2-control-test-assets \
+    ros-jazzy-rosbridge-server \
+    ros-jazzy-rqt \
+    ros-jazzy-rqt-common-plugins \
+    ros-jazzy-rqt-controller-manager \
+    ros-jazzy-rqt-graph \
+    ros-jazzy-rqt-plot \
+    ros-jazzy-rqt-reconfigure \
+    ros-jazzy-rqt-robot-steering \
+    ros-jazzy-rqt-tf-tree \
+    ros-jazzy-rviz2 \
+    ros-jazzy-teleop-twist-joy \
+    ros-jazzy-teleop-twist-keyboard \
+    ros-jazzy-warehouse-ros-sqlite \
+    ros-jazzy-xacro \
     && rm -rf /var/lib/apt/lists/*
-
-# *********************************************************
-# Rosdep Initialization
-# *********************************************************
-
-# Initialize rosdep (Check if already initialized to avoid errors)
-RUN if [ ! -f /etc/ros/rosdep/sources.list.d/20-default.list ]; then \
-    rosdep init; \
-    fi
-RUN rosdep update
 
 # *********************************************************
 # Environment Config
 # *********************************************************
-# Source ROS2 and set library paths in bashrc
-RUN echo 'source /opt/ros/humble/setup.bash' >> $HOME_DIR/.bashrc && \
-    echo 'export LD_LIBRARY_PATH=$LD_LIBRARY_PATH:$HOME/Libraries/libfranka/lib:$HOME/Libraries/mujoco/lib' >> $HOME_DIR/.bashrc && \
-    echo 'export CMAKE_PREFIX_PATH=$HOME/Libraries/libfranka/lib/cmake:$HOME/Libraries/mujoco/lib/cmake' >> $HOME_DIR/.bashrc
+# Copied into the home folder of the developer user by entrypoint.sh
+RUN echo 'source /opt/ros/jazzy/setup.bash' >> /etc/skel/.bashrc && \
+    echo '[ -f ~/multipanda_ws/install/setup.bash ] && source ~/multipanda_ws/install/setup.bash' >> /etc/skel/.bashrc
 
-# Ensure developer owns their home directory
-RUN chown -R developer:developer $HOME_DIR
+COPY --chmod=755 entrypoint.sh /usr/local/bin/entrypoint.sh
 
-USER developer
-WORKDIR $HOME_DIR/$WS_NAME/
+WORKDIR /home/developer/multipanda_ws
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
+CMD ["bash"]

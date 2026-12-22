@@ -42,6 +42,7 @@ CallbackReturn MobileBaseController::on_init(){
   // nothing for now
   try {
     auto_declare<std::string>("robot_id", "garmi_base");
+    auto_declare<bool>("sim", false);
   } catch (const std::exception& e) {
     fprintf(stderr, "Exception thrown during init stage with message: %s \n", e.what());
     return CallbackReturn::ERROR;

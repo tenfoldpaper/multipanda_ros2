@@ -68,6 +68,7 @@ CallbackReturn HeadController::on_init(){
   // nothing for now
   try {
     auto_declare<std::string>("robot_id", "garmi_head");
+    auto_declare<bool>("sim", false);
   } catch (const std::exception& e) {
     RCLCPP_ERROR(get_node()->get_logger(), "Exception thrown during init stage with message: %s \n", e.what());
     return CallbackReturn::ERROR;

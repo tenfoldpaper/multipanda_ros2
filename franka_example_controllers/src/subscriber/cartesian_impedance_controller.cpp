@@ -63,7 +63,7 @@ controller_interface::return_type CartesianImpedanceController::update(
     const rclcpp::Duration& /*period*/) {
   
   // Getting the current end-effector pose (4x4 transformation matrix)
-  Eigen::Map<const Matrix4d> current(franka_robot_model_->getPoseMatrix(franka::Frame::kEndEffector).data());
+  const Matrix4d current(franka_robot_model_->getPoseMatrix(franka::Frame::kEndEffector).data());
 
   // Extracting the current position (XYZ coordinates) from the pose matrix
   Eigen::Vector3d current_position(current.block<3,1>(0,3));
@@ -72,10 +72,10 @@ controller_interface::return_type CartesianImpedanceController::update(
   Eigen::Quaterniond current_orientation(current.block<3,3>(0,0));
 
   // Getting the robot's inertia matrix (7x7), which represents the mass distribution
-  Eigen::Map<const Matrix7d> inertia(franka_robot_model_->getMassMatrix().data());
+  const Matrix7d inertia(franka_robot_model_->getMassMatrix().data());
 
   // Getting the Coriolis force vector (forces caused by the robot's movement)
-  Eigen::Map<const Vector7d> coriolis(franka_robot_model_->getCoriolisForceVector().data());
+  const Vector7d coriolis(franka_robot_model_->getCoriolisForceVector().data());
 
   // Getting the Jacobian matrix (6x7), which maps joint velocities to end-effector velocity
   Eigen::Matrix<double, 6, 7> jacobian(

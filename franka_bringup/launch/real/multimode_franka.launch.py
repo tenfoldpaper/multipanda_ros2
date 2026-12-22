@@ -96,8 +96,7 @@ def generate_launch_description():
         Node(
             package='controller_manager',
             executable='ros2_control_node',
-            parameters=[{'robot_description': robot_description}, franka_controllers],
-            remappings=[('joint_states', 'franka/joint_states')],
+            parameters=[franka_controllers],
             output={
                 'stdout': 'screen',
                 'stderr': 'screen',
@@ -123,13 +122,14 @@ def generate_launch_description():
         Node(
             package='controller_manager',
             executable='spawner',
-            arguments=['joint_state_broadcaster'],
+            arguments=['joint_state_broadcaster', '--param-file', franka_controllers,
+                       '--controller-ros-args', '-r joint_states:=franka/joint_states'],
             output='screen',
         ),
         Node(
             package='controller_manager',
             executable='spawner',
-            arguments=['multi_mode_controller'],
+            arguments=['multi_mode_controller', '--param-file', franka_controllers],
             output='screen',
             condition=UnlessCondition(use_fake_hardware),
         ),

@@ -62,11 +62,11 @@ CartesianImpedanceExampleController::state_interface_configuration() const {
 controller_interface::return_type CartesianImpedanceExampleController::update(
     const rclcpp::Time& /*time*/,
     const rclcpp::Duration& /*period*/) {
-  Eigen::Map<const Matrix4d> current(franka_robot_model_->getPoseMatrix(franka::Frame::kEndEffector).data());
+  const Matrix4d current(franka_robot_model_->getPoseMatrix(franka::Frame::kEndEffector).data());
   Eigen::Vector3d current_position(current.block<3,1>(0,3));
   Eigen::Quaterniond current_orientation(current.block<3,3>(0,0));
-  Eigen::Map<const Matrix7d> inertia(franka_robot_model_->getMassMatrix().data());
-  Eigen::Map<const Vector7d> coriolis(franka_robot_model_->getCoriolisForceVector().data());
+  const Matrix7d inertia(franka_robot_model_->getMassMatrix().data());
+  const Vector7d coriolis(franka_robot_model_->getCoriolisForceVector().data());
   Eigen::Matrix<double, 6, 7> jacobian(
       franka_robot_model_->getZeroJacobian(franka::Frame::kEndEffector).data());
   Eigen::Map<const Vector7d> qD(franka_robot_model_->getRobotState()->dq.data());

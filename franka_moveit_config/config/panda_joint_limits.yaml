@@ -1,0 +1,30 @@
+# 1.0 rad/s^2 is the value MoveIt used on Humble when no acceleration limit was given.
+# The Panda allows more, see https://frankaemika.github.io/docs/control_parameters.html
+joint_limits:
+  panda_joint1:
+    has_acceleration_limits: true
+    max_acceleration: 1.0
+  panda_joint2:
+    has_acceleration_limits: true
+    max_acceleration: 1.0
+  panda_joint3:
+    has_acceleration_limits: true
+    max_acceleration: 1.0
+  panda_joint4:
+    has_acceleration_limits: true
+    max_acceleration: 1.0
+  panda_joint5:
+    has_acceleration_limits: true
+    max_acceleration: 1.0
+  panda_joint6:
+    has_acceleration_limits: true
+    max_acceleration: 1.0
+  panda_joint7:
+    has_acceleration_limits: true
+    max_acceleration: 1.0
+  panda_finger_joint1:
+    has_acceleration_limits: true
+    max_acceleration: 1.0
+  panda_finger_joint2:
+    has_acceleration_limits: true
+    max_acceleration: 1.0

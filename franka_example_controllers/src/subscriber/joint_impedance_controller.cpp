@@ -39,7 +39,7 @@ JointImpedanceController::update(
     const rclcpp::Time& /*time*/,
     const rclcpp::Duration& /*period*/) {
   updateJointStates();
-  Eigen::Map<const Vector7d> coriolis(
+  const Vector7d coriolis(
     franka_robot_model_->getCoriolisForceVector().data());
   Vector7d q_goal = q_d_;
   const double kAlpha = 0.99;

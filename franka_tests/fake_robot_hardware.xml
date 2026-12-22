@@ -1,0 +1,9 @@
+<library path="fake_robot_hardware">
+  <class name="franka_tests/FakeRobotHardware"
+         type="franka_hardware::FrankaMultiHardwareInterface"
+         base_class_type="hardware_interface::SystemInterface">
+    <description>
+      The driver of the real robot, connected to a fake robot. Only for tests.
+    </description>
+  </class>
+</library>

@@ -18,10 +18,11 @@
 #include <string>
 #include <thread>
 #include <atomic>
+#include <vector>
 
 #include "controller_manager/controller_manager.hpp"
 #include "rclcpp/rclcpp.hpp"
-#include "realtime_tools/thread_priority.hpp"
+#include "realtime_tools/realtime_helpers.hpp"
 
 #include "franka/exception.h"
 
@@ -45,7 +46,11 @@ int main(int argc, char ** argv)
   std::string manager_node_name = "controller_manager";
 
   std::atomic_bool has_error(false);
-  auto cm = std::make_shared<controller_manager::ControllerManager>(executor, manager_node_name);
+  // The controller manager forwards these arguments (parameter files, remappings) to the controllers
+  rclcpp::NodeOptions cm_node_options = controller_manager::get_cm_node_options();
+  cm_node_options.arguments(std::vector<std::string>(argv + 1, argv + argc));
+  auto cm = std::make_shared<controller_manager::ControllerManager>(
+    executor, manager_node_name, "", cm_node_options);
   RCLCPP_INFO(cm->get_logger(), "franka_control2_node");  
   RCLCPP_INFO(cm->get_logger(), "update rate is %d Hz", cm->get_update_rate());
 

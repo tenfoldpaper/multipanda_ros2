@@ -53,6 +53,13 @@ class MultiModeController : public controller_interface::ControllerInterface {
   controller_interface::InterfaceConfiguration state_interface_configuration() const override;
   controller_interface::return_type update(const rclcpp::Time& time,
                                            const rclcpp::Duration& period) override;
+  // The parameters depend on arm_count, so they are declared from the yaml file.
+  // Since Jazzy, this is no longer the default for controllers.
+  rclcpp::NodeOptions define_custom_node_options() const override {
+    return ControllerInterface::define_custom_node_options()
+        .allow_undeclared_parameters(true)
+        .automatically_declare_parameters_from_overrides(true);
+  }
   CallbackReturn on_init() override;
   CallbackReturn on_configure(const rclcpp_lifecycle::State& previous_state) override;
   CallbackReturn on_activate(const rclcpp_lifecycle::State& previous_state) override;

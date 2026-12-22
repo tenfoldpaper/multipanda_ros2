@@ -37,6 +37,19 @@ This ensures that the controller you are trying to activate is valid, i.e. it ta
 Once the check has passed, the robot's control mode is switched by first executing the `stopRobot` function to stop the currently running thread, then starting the corresponding `initialize...Control` function. Even if the robot is not running a controller, the `initializeContinuousReading` function calls the `libfranka`'s `read` function, which in practice is a control loop, so stopping is necessary.
 After the command mode is switched, the corresponding command variable that is passed to the robot in the `write` loop will be written to the robot.
 
+### External wrench as a force/torque sensor
+The driver exports the external wrench that the robot estimates (`K_F_ext_hat_K`) as the `ros2_control` sensor `<ns>_force_torque_sensor`, with the state interfaces `force.x/y/z` and `torque.x/y/z` at 1khz. Controllers that work with a standard force/torque sensor, i.e. `semantic_components::ForceTorqueSensor`, can use it directly. The sensor is declared in the `ros2_control.xacro` file and is optional.
+
+- The wrench acts on the stiffness frame and is expressed in it.
+- Forces that the robot applies to the environment are positive. Many controllers expect the opposite sign from a force/torque sensor, so check this before closing a control loop.
+- It is an estimate from the joint torques, not a measurement, and it is zero close to singularities.
+
+To publish it with the standard broadcaster, run:
+``` bash
+ros2 run controller_manager spawner force_torque_sensor_broadcaster --param-file $(ros2 pkg prefix --share franka_bringup)/config/real/single_controllers.yaml
+```
+The simulated robots do not have this sensor yet.
+
 ### Error recovery
 As the robot runs, it may run into various errors (e.g. joint velocity violation, etc.), which will abort the currently running control loop. In this case, you can recover the robot from the error without having to restart the framework by publishing an empty service to the error recovery node. In the terminal, this looks like:
 ``` bash

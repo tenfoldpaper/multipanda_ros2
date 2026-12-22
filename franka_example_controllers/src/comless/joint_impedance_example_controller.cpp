@@ -59,7 +59,7 @@ controller_interface::return_type JointImpedanceExampleController::update(
   
   const double kAlpha = 0.99;
   dq_filtered_ = (1 - kAlpha) * dq_filtered_ + kAlpha * dq_;
-  Eigen::Map<const Vector7d> coriolis(franka_robot_model_->getCoriolisForceVector().data());
+  const Vector7d coriolis(franka_robot_model_->getCoriolisForceVector().data());
   Vector7d tau_d_calculated =
       k_gains_.cwiseProduct(q_goal - q_) + d_gains_.cwiseProduct(-dq_filtered_) + coriolis;
   for (int i = 0; i < num_joints; ++i) {

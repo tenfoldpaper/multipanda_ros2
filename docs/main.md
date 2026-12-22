@@ -1,6 +1,6 @@
 # Documentation for multipanda_ros2
 `multipanda_ros2` is a `ros2_control`-based framework for the popular, now unsupported, Franka Emika Robot (Panda).
-It is built on ROS2 Humble, and as a consequence, Ubuntu 22.04. Support for newer versions will be released as they come.
+It is built on ROS2 Jazzy, and as a consequence, Ubuntu 24.04. Support for newer versions will be released as they come.
 It is capable of controlling an arbitrary number of locally connected FCI-enabled robots accessible via their IP addresses.
 The primary features of the framework include:
 - ROS2 compatibility (naturally)
@@ -65,6 +65,32 @@ All custom messages/services/actions are included here, except for the ones used
 
 ### franka_robot_state_broadcaster
 This implements two broadcasters that publishes the robot model and state data at a lower frequency as a ROS2 topic. It interfaces with `franka_semantic_components`.
+
+Besides the complete `FrankaState` on `~/robot_state`, the state broadcaster publishes these topics with standard message types, so that they work with tools like RViz and PlotJuggler:
+
+| Topic | Type | `franka::RobotState` |
+| --- | --- | --- |
+| `~/current_pose` | `geometry_msgs/PoseStamped` | `O_T_EE` |
+| `~/last_desired_pose` | `geometry_msgs/PoseStamped` | `O_T_EE_d` |
+| `~/desired_end_effector_twist` | `geometry_msgs/TwistStamped` | `O_dP_EE_d` |
+| `~/external_wrench_in_stiffness_frame` | `geometry_msgs/WrenchStamped` | `K_F_ext_hat_K` |
+| `~/external_wrench_in_base_frame` | `geometry_msgs/WrenchStamped` | `O_F_ext_hat_K` |
+| `~/measured_joint_states` | `sensor_msgs/JointState` | `q`, `dq`, `tau_J` |
+| `~/desired_joint_states` | `sensor_msgs/JointState` | `q_d`, `dq_d`, `tau_J_d` |
+| `~/external_joint_torques` | `sensor_msgs/JointState` (effort only) | `tau_ext_hat_filtered` |
+
+Parameters of the state broadcaster:
+- `arm_id`: name of the arm.
+- `frequency`: publishing frequency of all topics in Hz, 30 by default.
+- `publish_standard_topics`: set it to `false` to only publish `~/robot_state`.
+- `stiffness_frame_id`: `frame_id` of `~/external_wrench_in_stiffness_frame`. By default, it is `<arm_id>_hand_tcp` if the robot description has a hand and `<arm_id>_link8` otherwise. Set it if you change the end effector frame (in Desk or with `set_tcp_frame`) or the stiffness frame (`set_stiffness_frame`), because the broadcaster only passes this name on.
+
+The wrenches have the sign of `libfranka`: forces that the robot applies to the environment are positive.
+
+### franka_tests
+Tests that do not need a robot. `test_launch_files.py` starts all launch files of the real robot on mock hardware. The other tests run the real driver, the broadcasters and all controllers from the configuration files in `franka_bringup`. For these, the driver is compiled with a fake `Robot` class (`fake_robot/`), which simulates the joints instead of connecting to a robot. It does not reproduce the dynamics or the safety checks of a real robot, so passing tests do not replace careful first runs on the real one.
+
+When you add a controller to `single_controllers.yaml` or `dual_controllers.yaml`, it is tested automatically.
 
 ### franka_semantic_components
 A `SemanticComponentInterface` wrapper for processing the robot model and state data that is updated at 1khz from the main `franka_hardware` package. This provides the interfaces for those data that you can use in your `ros2_control` controllers.

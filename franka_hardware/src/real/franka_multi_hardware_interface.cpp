@@ -138,7 +138,37 @@ CallbackReturn FrankaMultiHardwareInterface::on_init(const hardware_interface::H
     RCLCPP_FATAL(getLogger(), "initialized arm container size %ld is not the same as robot_count %ld", arms_.size(), robot_count_);
     return CallbackReturn::ERROR;
   }
+
+  // Check the optional force/torque sensors
+  for (const auto& sensor : info_.sensors) {
+    if (get_sensor_arm(sensor.name) == nullptr) {
+      RCLCPP_FATAL(getLogger(), "Sensor '%s' does not belong to any arm. Its name has to start with '<ns>_'.",
+                   sensor.name.c_str());
+      return CallbackReturn::ERROR;
+    }
+    for (const auto& state_interface : sensor.state_interfaces) {
+      if (std::find(external_wrench_names.begin(), external_wrench_names.end(), state_interface.name) ==
+          external_wrench_names.end()) {
+        RCLCPP_FATAL(getLogger(), "Sensor '%s' has unexpected state interface '%s'",
+                     sensor.name.c_str(), state_interface.name.c_str());
+        return CallbackReturn::ERROR;
+      }
+    }
+  }
   return CallbackReturn::SUCCESS;
+}
+
+ArmContainer* FrankaMultiHardwareInterface::get_sensor_arm(const std::string& sensor_name) {
+  ArmContainer* sensor_arm = nullptr;
+  size_t match_length = 0;
+  for (auto& [robot_name, arm] : arms_) {
+    // The longest match wins, in case one arm is called "arm" and the other one "arm_2"
+    if (startsWith(sensor_name, robot_name + "_") && robot_name.size() >= match_length) {
+      sensor_arm = &arm;
+      match_length = robot_name.size();
+    }
+  }
+  return sensor_arm;
 }
 
 std::vector<StateInterface> FrankaMultiHardwareInterface::export_state_interfaces() {
@@ -176,7 +206,16 @@ std::vector<StateInterface> FrankaMultiHardwareInterface::export_state_interface
         reinterpret_cast<double*>(  // NOLINT(cppcoreguidelines-pro-type-reinterpret-cast)
             &model_pointers_[arm_container_pair.first])));
   }
-  
+
+  for (const auto& sensor : info_.sensors) {
+    auto& wrench = get_sensor_arm(sensor.name)->hw_external_wrench_;
+    for (const auto& state_interface : sensor.state_interfaces) {
+      const auto name = std::find(external_wrench_names.begin(), external_wrench_names.end(), state_interface.name);
+      state_interfaces.emplace_back(StateInterface(
+          sensor.name, state_interface.name, &wrench.at(std::distance(external_wrench_names.begin(), name))));
+    }
+  }
+
   return state_interfaces;
 }
 
@@ -271,6 +310,7 @@ hardware_interface::return_type FrankaMultiHardwareInterface::read(const rclcpp:
     arm.hw_efforts_ = arm.hw_franka_robot_state_.tau_J;
     arm.hw_cartesian_positions_ = arm.hw_franka_robot_state_.O_T_EE;
     arm.hw_cartesian_velocities_ = arm.hw_franka_robot_state_.O_T_EE_d;
+    arm.hw_external_wrench_ = arm.hw_franka_robot_state_.K_F_ext_hat_K;
   }
   
   return hardware_interface::return_type::OK;                                                              

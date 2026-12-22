@@ -1,0 +1,46 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>franka_tests</name>
+  <version>0.0.0</version>
+  <description>Tests of the launch files, the hardware driver and the controllers that do not need a robot</description>
+  <maintainer email="s.bien@tum.de">Seongjin Bien</maintainer>
+  <license>Apache-2.0</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <depend>franka_hardware</depend>
+  <depend>franka_msgs</depend>
+  <depend>hardware_interface</depend>
+  <depend>pluginlib</depend>
+  <depend>rclcpp</depend>
+  <depend>rclcpp_lifecycle</depend>
+  <depend>std_srvs</depend>
+  <depend>eigen</depend>
+
+  <test_depend>ament_cmake_pytest</test_depend>
+  <test_depend>ament_index_python</test_depend>
+  <test_depend>control_msgs</test_depend>
+  <test_depend>controller_manager</test_depend>
+  <test_depend>domain_coordinator</test_depend>
+  <test_depend>force_torque_sensor_broadcaster</test_depend>
+  <test_depend>franka_bringup</test_depend>
+  <test_depend>franka_control2</test_depend>
+  <test_depend>franka_description</test_depend>
+  <test_depend>franka_example_controllers</test_depend>
+  <test_depend>franka_moveit_config</test_depend>
+  <test_depend>franka_robot_state_broadcaster</test_depend>
+  <test_depend>geometry_msgs</test_depend>
+  <test_depend>joint_trajectory_controller</test_depend>
+  <test_depend>multi_mode_controller</test_depend>
+  <test_depend>multi_mode_controller_impl</test_depend>
+  <test_depend>panda_motion_generators</test_depend>
+  <test_depend>rclpy</test_depend>
+  <test_depend>robot_state_publisher</test_depend>
+  <test_depend>sensor_msgs</test_depend>
+  <test_depend>xacro</test_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

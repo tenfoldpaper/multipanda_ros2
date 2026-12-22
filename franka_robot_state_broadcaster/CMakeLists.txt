@@ -20,6 +20,7 @@ set(THIS_PACKAGE_INCLUDE_DEPENDS
     franka_msgs
     franka_semantic_components
     generate_parameter_library
+    geometry_msgs
     pluginlib
     rclcpp_lifecycle
     rcutils
@@ -27,6 +28,8 @@ set(THIS_PACKAGE_INCLUDE_DEPENDS
     sensor_msgs)
 
 find_package(ament_cmake REQUIRED)
+
+find_package(Eigen3 REQUIRED)
 
 foreach(Dependency IN ITEMS ${THIS_PACKAGE_INCLUDE_DEPENDS})
   find_package(${Dependency} REQUIRED)
@@ -47,7 +50,8 @@ target_include_directories(
 generate_parameter_library(franka_robot_state_broadcaster_parameters src/franka_robot_state_broadcaster_parameters.yaml)
 
 target_link_libraries(franka_robot_state_broadcaster
-                      PUBLIC franka_robot_state_broadcaster_parameters)
+                      PUBLIC franka_robot_state_broadcaster_parameters
+                      PRIVATE Eigen3::Eigen)
 
 ament_target_dependencies(franka_robot_state_broadcaster PUBLIC
                           ${THIS_PACKAGE_INCLUDE_DEPENDS})

@@ -6,8 +6,8 @@
       <hardware>
         <param name="robot_count">1</param>
         <xacro:if value="${use_fake_hardware}">
-          <plugin>fake_components/GenericSystem</plugin>
-          <param name="fake_sensor_commands">${fake_sensor_commands}</param>
+          <plugin>mock_components/GenericSystem</plugin>
+          <param name="mock_sensor_commands">${fake_sensor_commands}</param>
           <param name="state_following_offset">0.0</param>
         </xacro:if>
         <xacro:unless value="${use_fake_hardware}">
@@ -19,14 +19,34 @@
 
       <xacro:macro name="configure_joint" params="joint_name initial_position">
         <joint name="${joint_name}">
-          <param name="initial_position">${initial_position}</param>
           <command_interface name="effort"/>
           <command_interface name="position"/>
           <command_interface name="velocity"/>
-          <state_interface name="position"/>
+          <state_interface name="position">
+            <!-- start position of the mock hardware, unused by the real robot -->
+            <param name="initial_value">${initial_position}</param>
+          </state_interface>
           <state_interface name="velocity"/>
           <state_interface name="effort"/>
         </joint>
+      </xacro:macro>
+
+      <!-- External wrench estimated by the robot (K_F_ext_hat_K), acting on and expressed in the stiffness frame -->
+      <xacro:macro name="configure_force_torque_sensor" params="sensor_name">
+        <sensor name="${sensor_name}">
+          <xacro:configure_wrench_interface interface_name="force.x"/>
+          <xacro:configure_wrench_interface interface_name="force.y"/>
+          <xacro:configure_wrench_interface interface_name="force.z"/>
+          <xacro:configure_wrench_interface interface_name="torque.x"/>
+          <xacro:configure_wrench_interface interface_name="torque.y"/>
+          <xacro:configure_wrench_interface interface_name="torque.z"/>
+        </sensor>
+      </xacro:macro>
+      <xacro:macro name="configure_wrench_interface" params="interface_name">
+        <state_interface name="${interface_name}">
+          <!-- value of the mock hardware, unused by the real robot -->
+          <param name="initial_value">0.0</param>
+        </state_interface>
       </xacro:macro>
 
       <xacro:configure_joint joint_name="${ns}_joint1" initial_position="0.0"/>
@@ -36,6 +56,8 @@
       <xacro:configure_joint joint_name="${ns}_joint5" initial_position="0.0"/>
       <xacro:configure_joint joint_name="${ns}_joint6" initial_position="${pi/2}"/>
       <xacro:configure_joint joint_name="${ns}_joint7" initial_position="${pi/4}"/>
+
+      <xacro:configure_force_torque_sensor sensor_name="${ns}_force_torque_sensor"/>
 
     </ros2_control>
   </xacro:macro>

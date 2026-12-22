@@ -18,7 +18,6 @@
 #include <string>
 #include <vector>
 
-#include <hardware_interface/visibility_control.h>
 #include <hardware_interface/hardware_info.hpp>
 #include <hardware_interface/system_interface.hpp>
 #include <hardware_interface/types/hardware_interface_return_values.hpp>
@@ -59,6 +58,8 @@ struct ArmContainer {
   std::array<double, 7> hw_efforts_{0, 0, 0, 0, 0, 0, 0};
   std::array<double, 16> hw_cartesian_positions_;
   std::array<double, 16> hw_cartesian_velocities_;
+  // K_F_ext_hat_K: force x, y, z and torque x, y, z
+  std::array<double, 6> hw_external_wrench_{0, 0, 0, 0, 0, 0};
 
   franka::RobotState hw_franka_robot_state_;
   bool switch_cm_ = false;
@@ -89,6 +90,15 @@ class FrankaMultiHardwareInterface : public hardware_interface::SystemInterface 
   std::shared_ptr<FrankaExecutor> executor_;
   std::array<std::string, 16> cartesian_matrix_names{"00","01","02","03","04","05","06","07","08","09","10","11","12","13","14","15"};
   std::array<std::string, 6> cartesian_velocity_command_names{"tx","ty","tz","omega_x","omega_y","omega_z"};
+
+  // Same names as semantic_components::ForceTorqueSensor, in the order of K_F_ext_hat_K
+  const std::array<std::string, 6> external_wrench_names{"force.x","force.y","force.z","torque.x","torque.y","torque.z"};
+
+  /**
+   * Finds the arm that a <sensor> of the URDF belongs to, which is named <arm>_<suffix>.
+   * @return nullptr if there is no such arm.
+   */
+  ArmContainer* get_sensor_arm(const std::string& sensor_name);
 
   std::map<std::string, ArmContainer> arms_;
   std::map<std::string, franka::RobotState*> state_pointers_;

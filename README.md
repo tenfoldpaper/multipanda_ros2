@@ -4,7 +4,7 @@
 <img src="docs/images/dual_sim.png" alt=""   height="250">
 <img src="docs/images/garmi_sim.png" alt=""  height="250">
 
-This project implements most features from the original `franka_ros` repository in ROS2 Humble, specifically for the Franka Emika Robot (Panda).
+This project implements most features from the original `franka_ros` repository in ROS2 Jazzy, specifically for the Franka Emika Robot (Panda).
 This project significantly expands upon the original `franka_ros2` from the company, who dropped the support for the Pandas.
 
 Additionally, multi-arm mujoco simulation has been integrated, meaning you can now run the same controller on both simulated and real robots. 
@@ -14,6 +14,8 @@ The simulation is designed as a plugin to the [`mujoco_ros_pkg`](https://github.
 
 Work is ongoing to integrate FR3 into the architecture.
 
+> **Jazzy migration status:** the real Panda packages run on Jazzy. The MuJoCo packages are not ported yet, so the simulation launch files only work on the `humble` branch for now.
+
 ## Documentation
 
 Documentation for this project is available [here](./docs/main.md).
@@ -22,7 +24,8 @@ Documentation for this project is available [here](./docs/main.md).
 More thorough information is available in the documentation.
 
 * Real robot:
-    * FrankaState broadcaster
+    * FrankaState broadcaster, which also publishes poses, wrenches and joint states with standard message types
+    * External wrench as a standard `ros2_control` force/torque sensor
     * All control interfaces (torque, position, velocity, Cartesian).
     * Example controllers for all interfaces
     * Controllers are swappable using rqt_controller_manager
@@ -60,11 +63,11 @@ cd multipanda_ros2
 ```
 ./run
 ```
-Default config allows for communication in the network, gpu access, display forwarding for GUI applications, hardware devices, etc. By default the script opens a bash shell inside the container as a developer user (password can be modified in Dockerfile) in ros2 workspace under ~/multipanda_ws.
+Default config allows for communication in the network, gpu access, display forwarding for GUI applications, hardware devices, etc. By default the script opens a bash shell inside the container as a developer user (password can be modified in `tools/entrypoint.sh`) in ros2 workspace under ~/multipanda_ws. The developer user gets the UID and GID of your host user when the container starts, so files created in the mounted repository belong to you.
 
-5. Build ROS2 packages with:
+5. Build ROS2 packages with (the MuJoCo packages are skipped until they are ported to Jazzy):
 ```
-colcon build
+colcon build --packages-ignore-regex 'mujoco_ros.*' --cmake-args -DCMAKE_BUILD_TYPE=Release -DBUILD_SIM=OFF
 ```
 * In case there are some problems with missing packages, try running the following commands inside the container before `colcon build`:
     ```
@@ -75,22 +78,29 @@ colcon build
 6. To verify that the installation was successful, run:
 ```
 source ~/multipanda_ws/install/setup.bash && \
-ros2 launch franka_bringup franka_sim.launch.py
+ros2 launch franka_bringup franka.launch.py robot_ip:=none use_fake_hardware:=true use_rviz:=true
 ```
-* This should open up MuJoCo simulation with one Franka Panda arm
+* This should open up RViz with one Franka Panda arm on mock hardware, no robot needed
 * To open the docker container in additional terminal, use *docker exec* command:
     ```
-    docker exec -it --user developer multipanda-container bash
+    docker exec -it --user developer multipanda-jazzy-$(id -un) bash
     ```
 7. (OPTIONAL) Check that the connection to the robot, RT kernel and screen are all working fine (make sure that FCI feature is activated). 
     - You can check if docker is properly linked to your screen by running:
-        - `ros2 run rviz2 rviz2` or
-        - `~/Libraries/mujoco/bin/simulate`
+        - `ros2 run rviz2 rviz2`
     - For RT kernel and robot connection, run
-        - `~/Libraries/libfranka/bin/communication_test <robot-ip>`
+        - `/opt/libfranka/bin/communication_test <robot-ip>`
+
+## Tests
+`franka_tests` starts all launch files of the real robot on mock hardware. It also runs the real driver and all controllers, connected to a fake robot. After building, run:
+```
+colcon test --packages-select franka_tests --event-handlers console_direct+ --ctest-args -j2
+colcon test-result --verbose
+```
+The tests use their own `ROS_DOMAIN_ID` and never connect to a robot. They do need CPU time, so do not run them on a computer that is controlling a robot at the same time.
 
 ## Manual Installation Guide (Not recommended)
-(Tested on Ubuntu 22.04, ROS2 Humble, Panda 4.2.2 & 4.2.1, `libfranka` 0.9.2 and MuJoCo 3.2.0)
+(These steps are for the `humble` branch. Tested on Ubuntu 22.04, ROS2 Humble, Panda 4.2.2 & 4.2.1, `libfranka` 0.9.2 and MuJoCo 3.2.0)
 On a computer running Ubuntu 22.04 and real-time kernel (if you wish to use it with a real robot), do the following:
 1. Install ROS2 Humble by following their [instructions][humble-instructions] and create a workspace.
 5. Install library dependencies:
@@ -139,7 +149,7 @@ On a computer running Ubuntu 22.04 and real-time kernel (if you wish to use it w
     - Single arm:
         1. with real robot, source the workspace, and run:
             - Default: `ros2 launch franka_bringup franka.launch.py robot_ip:=<fci-ip>`.
-            - Multi-mode: `ros2 launch franka_bringup multimode_franka.launch.py robot_ip:=<fci-ip>`.
+            - Multi-mode: `ros2 launch franka_bringup multimode_franka.launch.py robot_ip_1:=<fci-ip>`.
             - `arm_id` is fixed to `panda`.
         2. for simulated robot, source the workspace, and run:
             - Default: `ros2 launch franka_bringup franka_sim.launch.py`.

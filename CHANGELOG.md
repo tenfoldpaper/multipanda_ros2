@@ -1,5 +1,16 @@
 # Changelog
 
+## Changed 22.12.26
+* Ported the real Panda packages to ROS2 Jazzy (Ubuntu 24.04). The MuJoCo simulation is not ported yet; build with `-DBUILD_SIM=OFF`.
+* The docker user is created at container start with the UID/GID of the host user. The image no longer contains user-specific data.
+* Launch files pass the controller parameters with `--param-file`, which Jazzy requires.
+* Fixed `cartesian_impedance_example_controller`, `joint_impedance_example_controller`, `cartesian_impedance_controller` and `joint_impedance_controller` computing torques from already freed memory. This also affects Humble.
+* Fixed wrong file and controller names in `dual_franka.launch.py`, `dual_moveit.launch.py` and `single_controllers.yaml`.
+* MoveIt loads the kinematics solvers, so pose goals work.
+* `franka_robot_state_broadcaster` also publishes poses, wrenches, twists and joint states with standard ROS message types.
+* The real robot driver offers the estimated external wrench as a `ros2_control` force/torque sensor, `<arm_id>_force_torque_sensor`.
+* Added `franka_tests`, which tests the launch files, driver and controllers without a robot.
+
 ## Added 04.02.26
 * Added tools/ directory for one-click installation and start-up scripts utilizing docker.
 * Updated the installation instructions, especially one-click setup.
