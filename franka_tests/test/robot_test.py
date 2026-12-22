@@ -105,17 +105,21 @@ class RobotSoftware:
 
     def start_with_fake_robot(self, xacro_file, xacro_args, config, executable):
         """Run the driver and configuration of the real robot, connected to a fake robot."""
+        self.start_driver(xacro_file, xacro_args, config, executable, 'franka_tests/FakeRobotHardware')
+        self.spawn('joint_state_broadcaster', *BROADCASTER_ARGS)
+
+    def start_driver(self, xacro_file, xacro_args, config, executable, replacement=None):
+        """Run the driver and configuration of the real robot, optionally with another plugin."""
         xacro_path = os.path.join(
             get_package_share_directory('franka_description'), 'robots', 'real', xacro_file)
         urdf = subprocess.run(['xacro', xacro_path, *xacro_args], check=True,
                               capture_output=True, text=True).stdout
         plugin = 'franka_hardware/FrankaMultiHardwareInterface'
         assert urdf.count(plugin) == 1
-        urdf = urdf.replace(plugin, 'franka_tests/FakeRobotHardware')
+        urdf = urdf.replace(plugin, replacement or plugin)
         self.config = config_path(config)
         self.start_robot_state_publisher(urdf)
         self.start('ros2', 'run', *executable, '--ros-args', '--params-file', self.config)
-        self.spawn('joint_state_broadcaster', *BROADCASTER_ARGS)
 
     def start_robot_state_publisher(self, urdf):
         parameters = os.path.join(self.directory, 'robot_description.yaml')

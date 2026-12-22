@@ -20,11 +20,13 @@ import os
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import (DeclareLaunchArgument, ExecuteProcess, IncludeLaunchDescription,
-                            Shutdown)
+                            OpaqueFunction, SetEnvironmentVariable, Shutdown)
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource, FrontendLaunchDescriptionSource
-from launch.substitutions import Command, FindExecutable, LaunchConfiguration, PathJoinSubstitution
+from launch.substitutions import (Command, EnvironmentVariable, FindExecutable,
+                                  LaunchConfiguration, PathJoinSubstitution)
 from launch_ros.actions import Node
+from launch_ros.parameter_descriptions import ParameterValue
 from launch_ros.substitutions import FindPackageShare
 import yaml
 
@@ -58,20 +60,22 @@ def load_yaml(package_name, file_path):
     except EnvironmentError:  # parent of IOError, OSError *and* WindowsError where available
         return None
 
+arm_id_param = 'arm_id'
+initial_positions_param = 'initial_positions'
 
-def generate_launch_description():
+# The other files of a robot start with its name, e.g. config/fr3_joint_limits.yaml. To add a robot,
+# add its files and an entry here.
+ROBOTS = {
+    'panda': {'rviz': 'moveit.rviz', 'model_dir': 'franka'},
+    'fr3': {'rviz': 'fr3_moveit.rviz', 'model_dir': 'fr3'},
+}
 
-    # Parameters as launch arguments
-    arm_id_param = 'arm_id'
-    initial_positions_param = 'initial_positions'
-    
-    arm_id = LaunchConfiguration(arm_id_param)
+
+def launch_setup(context):
+    robot_type = LaunchConfiguration('robot_type').perform(context)
+    robot = ROBOTS[robot_type]
+    arm_id = LaunchConfiguration(arm_id_param).perform(context) or robot_type
     initial_positions = LaunchConfiguration(initial_positions_param)
-
-    # Command-line arguments
-    db_arg = DeclareLaunchArgument(
-        'db', default_value='False', description='Database flag'
-    )
 
     # Fixed variables
     load_gripper = True # We make gripper a fixed variable, mainly because parsing the argument 
@@ -85,10 +89,9 @@ def generate_launch_description():
 
     # planning_context
     franka_xacro_file = os.path.join(get_package_share_directory('franka_description'), 'robots', 'sim',
-                                     'panda_arm_sim.urdf.xacro')
-    xml_file = os.path.join(get_package_share_directory('franka_description'), 'mujoco', 'franka', scene_file)
+                                     f'{robot_type}_arm_sim.urdf.xacro')
+    xml_file = os.path.join(get_package_share_directory('franka_description'), 'mujoco', robot['model_dir'], scene_file)
     franka_bringup_path = get_package_share_directory('franka_bringup')
-
 
     robot_description_config = Command(
         [FindExecutable(name='xacro'), ' ', franka_xacro_file, 
@@ -96,16 +99,20 @@ def generate_launch_description():
          ' hand:=', str(load_gripper).lower(),
          ' initial_positions:=', initial_positions])
 
-    robot_description = {'robot_description': robot_description_config}
+    robot_description = {
+        'robot_description': ParameterValue(robot_description_config, value_type=str)
+    }
 
     franka_semantic_xacro_file = os.path.join(get_package_share_directory('franka_moveit_config'),
                                               'srdf',
-                                              'panda_arm.srdf.xacro')
+                                              f'{robot_type}_arm.srdf.xacro')
     robot_description_semantic_config = Command(
-        [FindExecutable(name='xacro'), ' ', franka_semantic_xacro_file, ' hand:=', str(load_gripper).lower()]
+        [FindExecutable(name='xacro'), ' ', franka_semantic_xacro_file, ' arm_id:=', arm_id,
+         ' hand:=', str(load_gripper).lower()]
     )
     robot_description_semantic = {
-        'robot_description_semantic': robot_description_semantic_config
+        'robot_description_semantic': ParameterValue(
+            robot_description_semantic_config, value_type=str)
     }
 
     kinematics_yaml = {
@@ -117,7 +124,7 @@ def generate_launch_description():
     # Acceleration limits, required by the time parameterization
     joint_limits = {
         'robot_description_planning': load_yaml(
-            'franka_moveit_config', 'config/panda_joint_limits.yaml'
+            'franka_moveit_config', f'config/{robot_type}_joint_limits.yaml'
         )
     }
 
@@ -146,7 +153,7 @@ def generate_launch_description():
 
     # Trajectory Execution Functionality
     moveit_simple_controllers_yaml = load_yaml(
-        'franka_moveit_config', 'config/panda_controllers.yaml'
+        'franka_moveit_config', f'config/{robot_type}_controllers.yaml'
     )
     moveit_controllers = {
         'moveit_simple_controller_manager': moveit_simple_controllers_yaml,
@@ -187,7 +194,7 @@ def generate_launch_description():
 
     # RViz
     rviz_base = os.path.join(get_package_share_directory('franka_moveit_config'), 'rviz')
-    rviz_full_config = os.path.join(rviz_base, 'moveit.rviz')
+    rviz_full_config = os.path.join(rviz_base, robot['rviz'])
 
     rviz_node = Node(
         package='rviz2',
@@ -216,7 +223,7 @@ def generate_launch_description():
     ros2_controllers_path = os.path.join(
         get_package_share_directory('franka_moveit_config'),
         'config',
-        'sim_panda_ros_controllers.yaml',
+        f'sim_{robot_type}_ros_controllers.yaml',
     )
 
     # Mujoco ros2 server
@@ -233,7 +240,7 @@ def generate_launch_description():
 
     # Load controllers
     load_controllers = []
-    for controller in ['panda_arm_controller', 'joint_state_broadcaster']:
+    for controller in [f'{robot_type}_arm_controller', 'joint_state_broadcaster']:
         load_controllers += [
             ExecuteProcess(
                 cmd=['ros2 run controller_manager spawner {} --param-file {}'.format(
@@ -260,7 +267,7 @@ def generate_launch_description():
     # Joint state publisher setup
     jsp_source_list = [concatenate_ns('', 'joint_states', True)]
     if(load_gripper):
-        jsp_source_list.append(concatenate_ns('', 'panda_gripper_sim_node/joint_states', True))
+        jsp_source_list.append(concatenate_ns('', f'{arm_id}_gripper_sim_node/joint_states', True))
 
     joint_state_publisher = Node( # RVIZ dependency
             package='joint_state_publisher',
@@ -272,29 +279,42 @@ def generate_launch_description():
                  'rate': 30}],
     )
 
-    
-    # Launch arguments
+    return [
+        rviz_node,
+        robot_state_publisher,
+        run_move_group_node,
+        mujoco_ros2_node,
+        mongodb_server_node,
+        joint_state_publisher,
+        *load_controllers,
+    ]
+
+
+def generate_launch_description():
+    robot_type_arg = DeclareLaunchArgument(
+        'robot_type',
+        default_value=EnvironmentVariable('FRANKA_ROBOT_TYPE', default_value='panda'),
+        choices=list(ROBOTS),
+        description='Which robot to simulate. Defaults to the robot of the docker image.')
+    db_arg = DeclareLaunchArgument(
+        'db', default_value='False', description='Database flag'
+    )
     arm_id_arg = DeclareLaunchArgument(
         arm_id_param,
-        default_value='panda',
-        description='The name of the robot. Defaults to panda.')
-    
+        default_value='',
+        description='The name of the robot. Defaults to the robot type.')
     initial_position_arg = DeclareLaunchArgument(
         initial_positions_param,
         default_value='"0.0 -0.785 0.0 -2.356 0.0 1.571 0.785"',
         description='Initial joint positions of the robot. Must be enclosed in quotes, and in pure number.'
                     'Defaults to the "communication_test" pose.')
 
-    return LaunchDescription(
-        [arm_id_arg,
-         initial_position_arg,
-         db_arg,
-         rviz_node,
-         robot_state_publisher,
-         run_move_group_node,
-         mujoco_ros2_node,
-         mongodb_server_node,
-         joint_state_publisher
-         ]
-        + load_controllers
-    )
+    return LaunchDescription([
+        robot_type_arg,
+        db_arg,
+        arm_id_arg,
+        initial_position_arg,
+        # Tells the nodes which limits apply, see multi_mode_controller/utils/robot_limits.h
+        SetEnvironmentVariable('FRANKA_ROBOT_TYPE', LaunchConfiguration('robot_type')),
+        OpaqueFunction(function=launch_setup),
+    ])

@@ -1,0 +1,88 @@
+# The FR3 has to be slower the closer a joint is to its limit, which MoveIt does not know. Therefore
+# the velocities are lower than in the URDF. The robot allows them up to 0.3 to 0.6 rad before the
+# limits. Plan slower motions to get closer, see multi_mode_controller/utils/robot_limits.h.
+#
+# 1.0 rad/s^2 is the same acceleration as for the Panda. The FR3 allows 10 rad/s^2.
+joint_limits:
+  left_joint1:
+    has_velocity_limits: true
+    max_velocity: 2.0
+    has_acceleration_limits: true
+    max_acceleration: 1.0
+  left_joint2:
+    has_velocity_limits: true
+    max_velocity: 1.0
+    has_acceleration_limits: true
+    max_acceleration: 1.0
+  left_joint3:
+    has_velocity_limits: true
+    max_velocity: 1.4
+    has_acceleration_limits: true
+    max_acceleration: 1.0
+  left_joint4:
+    has_velocity_limits: true
+    max_velocity: 1.25
+    has_acceleration_limits: true
+    max_acceleration: 1.0
+  left_joint5:
+    has_velocity_limits: true
+    max_velocity: 3.0
+    has_acceleration_limits: true
+    max_acceleration: 1.0
+  left_joint6:
+    has_velocity_limits: true
+    max_velocity: 1.5
+    has_acceleration_limits: true
+    max_acceleration: 1.0
+  left_joint7:
+    has_velocity_limits: true
+    max_velocity: 3.0
+    has_acceleration_limits: true
+    max_acceleration: 1.0
+  left_finger_joint1:
+    has_acceleration_limits: true
+    max_acceleration: 1.0
+  left_finger_joint2:
+    has_acceleration_limits: true
+    max_acceleration: 1.0
+  right_joint1:
+    has_velocity_limits: true
+    max_velocity: 2.0
+    has_acceleration_limits: true
+    max_acceleration: 1.0
+  right_joint2:
+    has_velocity_limits: true
+    max_velocity: 1.0
+    has_acceleration_limits: true
+    max_acceleration: 1.0
+  right_joint3:
+    has_velocity_limits: true
+    max_velocity: 1.4
+    has_acceleration_limits: true
+    max_acceleration: 1.0
+  right_joint4:
+    has_velocity_limits: true
+    max_velocity: 1.25
+    has_acceleration_limits: true
+    max_acceleration: 1.0
+  right_joint5:
+    has_velocity_limits: true
+    max_velocity: 3.0
+    has_acceleration_limits: true
+    max_acceleration: 1.0
+  right_joint6:
+    has_velocity_limits: true
+    max_velocity: 1.5
+    has_acceleration_limits: true
+    max_acceleration: 1.0
+  right_joint7:
+    has_velocity_limits: true
+    max_velocity: 3.0
+    has_acceleration_limits: true
+    max_acceleration: 1.0
+  right_finger_joint1:
+    has_acceleration_limits: true
+    max_acceleration: 1.0
+  right_finger_joint2:
+    has_acceleration_limits: true
+    max_acceleration: 1.0

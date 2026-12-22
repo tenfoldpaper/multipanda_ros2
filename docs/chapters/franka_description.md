@@ -1,16 +1,28 @@
 # franka_description
 
 ## URDFs and xacros
-### panda_arm.xacro and hand.xacro
-The `panda_arm.xacro` file provides kinematic description of the robot. In most cases, you should not have to change anything in this file, unless you make some heavy modification to the robot.
+### Panda and FR3
+Both robots share the same files. What differs is kept apart by robot type, `panda` or `fr3`:
+
+| | Panda | FR3 |
+| --- | --- | --- |
+| Joint limits, inertias, path of the meshes | `robots/common/panda.yaml` | `robots/common/fr3.yaml` |
+| Single arm | `robots/*/panda_arm*.urdf.xacro` | `robots/*/fr3_arm*.urdf.xacro` |
+| Two arms | `robots/*/dual_panda_arm*.urdf.xacro` | `robots/*/dual_fr3_arm*.urdf.xacro` |
+| MuJoCo | `mujoco/franka` | `mujoco/fr3` |
+
+The files per robot only set the robot type and include the shared file, e.g. `franka_arm_sim.urdf.xacro`. The `ros2_control.xacro` files are the same for both robots, although their names contain `panda`.
+
+### franka_arm.xacro and hand.xacro
+The `franka_arm.xacro` file provides kinematic description of the robot, which is the same for the Panda and the FR3. In your own files, use the macro `franka_arm` with `robot_type="panda"` or `robot_type="fr3"`. The macro `panda_arm` of `panda_arm.xacro` still works. In most cases, you should not have to change anything in this file, unless you make some heavy modification to the robot.
 
 Similarly, the `hand.xacro` provides kinematic description of the default Franka Hand. If you change the fingertips of the gripper with some custom component, this file is what you need to change. Since the hand does not have any joints that are directly controlled by `ros2_control`, you can leave the `hand.urdf.xacro` alone.
 
 ### arm.urdf.xacro and arm.ros2_control.xacro
-When you want to customize the placement of your robot, e.g. in a multi-arm setup, you would make the change by modifying the corresponding `arm.urdf.xacro` file. For example, in the case of the dual-arm setup (`dual_panda_arm.urdf.xacro`), this is described by:
+When you want to customize the placement of your robot, e.g. in a multi-arm setup, you would make the change by modifying the corresponding `arm.urdf.xacro` file. For example, in the case of the dual-arm setup (`dual_franka_arm.urdf.xacro`), this is described by:
 ``` xml
-<xacro:panda_arm arm_id="$(arg arm_id_1)" connected_to="base_link" rpy="0 0 0"  xyz="0 +0.26 0" safety_distance="0.03"/>
-<xacro:panda_arm arm_id="$(arg arm_id_2)" connected_to="base_link" rpy="0 0 0"  xyz="0 -0.26 0" safety_distance="0.03"/>
+<xacro:franka_arm robot_type="$(arg robot_type)" arm_id="$(arg arm_id_1)" connected_to="base_link" rpy="0 0 0"  xyz="0 +0.26 0" safety_distance="0.03"/>
+<xacro:franka_arm robot_type="$(arg robot_type)" arm_id="$(arg arm_id_2)" connected_to="base_link" rpy="0 0 0"  xyz="0 -0.26 0" safety_distance="0.03"/>
 ```
 where the `rpy` and `xyz` correspond to the transformation of the robot relative to the `base_link`, which is just a simple box that serve as a common root for the robots.
 
@@ -47,7 +59,7 @@ The rest of the `arm.ros2_control.xacro` file defines the kind of state and comm
 For both sim and real robots, all 3 major interfaces are defined: joint torque, position and velocity. Typically, you would not need to modify anything in this section.
 
 ## MuJoCo files
-The MuJoCo files can be found under the `mujoco/franka` folder of the package. By default, the robots have gravity compensation enabled, which is toggled by the `gravcomp="1"` argument in each of the bodies. This is because the real Panda robot also has gravity compensation by default.
+The MuJoCo files of the Panda can be found under the `mujoco/franka` folder of the package, the ones of the FR3 under [`mujoco/fr3`](../../franka_description/mujoco/fr3/README.md). This section describes the Panda files; the FR3 files work without copies per arm, see their README. By default, the robots have gravity compensation enabled, which is toggled by the `gravcomp="1"` argument in each of the bodies. This is because the real Panda robot also has gravity compensation by default.
 
 Visual meshes have to be in geom group 0 or 1. The viewer of `mujoco_ros_pkgs` hides group 2 by default; press `2` in the MuJoCo window to show it.
 

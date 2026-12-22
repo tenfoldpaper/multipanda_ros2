@@ -19,12 +19,14 @@ import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import (DeclareLaunchArgument, ExecuteProcess, IncludeLaunchDescription,
-                            Shutdown)
+from launch.actions import (DeclareLaunchArgument, ExecuteProcess, GroupAction,
+                            IncludeLaunchDescription, OpaqueFunction, SetEnvironmentVariable, Shutdown)
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
-from launch.substitutions import Command, FindExecutable, LaunchConfiguration, PathJoinSubstitution
+from launch.substitutions import (Command, EnvironmentVariable, FindExecutable,
+                                  LaunchConfiguration, PathJoinSubstitution)
 from launch_ros.actions import Node
+from launch_ros.parameter_descriptions import ParameterValue
 from launch_ros.substitutions import FindPackageShare
 import yaml
 
@@ -39,23 +41,23 @@ def load_yaml(package_name, file_path):
     except EnvironmentError:  # parent of IOError, OSError *and* WindowsError where available
         return None
 
+robot_ip_1_parameter_name = 'robot_ip_1'
+robot_ip_2_parameter_name = 'robot_ip_2'
+load_gripper_1_parameter_name = 'load_gripper_1'
+load_gripper_2_parameter_name = 'load_gripper_2'
+arm_id_1_parameter_name = 'arm_id_1'
+arm_id_2_parameter_name = 'arm_id_2'
+use_fake_hardware_parameter_name = 'use_fake_hardware'
+fake_sensor_commands_parameter_name = 'fake_sensor_commands'
 
-def generate_launch_description():
+# The files of a robot contain its name, e.g. config/dual_fr3_joint_limits.yaml. To add a robot, add
+# its files and an entry here.
+ROBOTS = ['panda', 'fr3']
 
+
+def launch_setup(context):
+    robot_type = LaunchConfiguration('robot_type').perform(context)
     parent_frame = "base_link"
-
-    robot_ip_1_parameter_name = 'robot_ip_1'
-    robot_ip_2_parameter_name = 'robot_ip_2'
-    
-    load_gripper_1_parameter_name = 'load_gripper_1'
-    load_gripper_2_parameter_name = 'load_gripper_2'
-
-    arm_id_1_parameter_name = 'arm_id_1'
-    arm_id_2_parameter_name = 'arm_id_2'
-    
-    use_fake_hardware_parameter_name = 'use_fake_hardware'
-    fake_sensor_commands_parameter_name = 'fake_sensor_commands'
-
 
     robot_ip_1 = LaunchConfiguration(robot_ip_1_parameter_name)
     robot_ip_2 = LaunchConfiguration(robot_ip_2_parameter_name)
@@ -69,15 +71,9 @@ def generate_launch_description():
     use_fake_hardware = LaunchConfiguration(use_fake_hardware_parameter_name)
     fake_sensor_commands = LaunchConfiguration(fake_sensor_commands_parameter_name)
 
-    # Command-line arguments
-
-    db_arg = DeclareLaunchArgument(
-        'db', default_value='False', description='Database flag'
-    )
-
     # planning_context
     franka_xacro_file = os.path.join(get_package_share_directory('franka_description'), 'robots', 'real',
-                                     'dual_panda_arm.urdf.xacro')
+                                     f'dual_{robot_type}_arm.urdf.xacro')
     # robot_description_config = Command(
     #     [FindExecutable(name='xacro'), ' ', franka_xacro_file, ' hand:=', load_gripper,
     #      ' robot_ip:=', robot_ip, ' use_fake_hardware:=', use_fake_hardware,
@@ -91,16 +87,19 @@ def generate_launch_description():
          ' use_fake_hardware:=', use_fake_hardware,
          ' fake_sensor_commands:=', fake_sensor_commands])
 
-    robot_description = {'robot_description': robot_description_config}
+    robot_description = {
+        'robot_description': ParameterValue(robot_description_config, value_type=str)
+    }
 
     franka_semantic_xacro_file = os.path.join(get_package_share_directory('franka_moveit_config'),
                                               'srdf',
-                                              'dual_panda.srdf.xacro')
+                                              f'dual_{robot_type}.srdf.xacro')
     robot_description_semantic_config = Command(
         [FindExecutable(name='xacro'), ' ', franka_semantic_xacro_file, ' hand_1:=', load_gripper_1, ' hand_2:=', load_gripper_2, ' arm_id_1:=', arm_id_1, ' arm_id_2:=', arm_id_2, ' parent_frame:=', parent_frame]
     )
     robot_description_semantic = {
-        'robot_description_semantic': robot_description_semantic_config
+        'robot_description_semantic': ParameterValue(
+            robot_description_semantic_config, value_type=str)
     }
 
     kinematics_yaml = {
@@ -112,7 +111,7 @@ def generate_launch_description():
     # Acceleration limits, required by the time parameterization
     joint_limits = {
         'robot_description_planning': load_yaml(
-            'franka_moveit_config', 'config/dual_panda_joint_limits.yaml'
+            'franka_moveit_config', f'config/dual_{robot_type}_joint_limits.yaml'
         )
     }
 
@@ -141,7 +140,7 @@ def generate_launch_description():
 
     # Trajectory Execution Functionality
     moveit_simple_controllers_yaml = load_yaml(
-        'franka_moveit_config', 'config/dual_panda_controllers.yaml'
+        'franka_moveit_config', f'config/dual_{robot_type}_controllers.yaml'
     )
     moveit_controllers = {
         'moveit_simple_controller_manager': moveit_simple_controllers_yaml,
@@ -211,7 +210,7 @@ def generate_launch_description():
     ros2_controllers_path = os.path.join(
         get_package_share_directory('franka_moveit_config'),
         'config',
-        'dual_panda_ros_controllers.yaml',
+        f'dual_{robot_type}_ros_controllers.yaml',
     )
     ros2_control_node = Node(
         package='controller_manager',
@@ -227,7 +226,7 @@ def generate_launch_description():
     # Load controllers
     load_controllers = []
     for controller, extra_args in [
-        ('dual_panda_arm_controller', ''),
+        (f'dual_{robot_type}_arm_controller', ''),
         ('joint_state_broadcaster',
          '--controller-ros-args "-r joint_states:=franka/joint_states"'),
     ]:
@@ -259,9 +258,55 @@ def generate_launch_description():
         executable='joint_state_publisher',
         name='joint_state_publisher',
         parameters=[
-            {'source_list': ['franka/joint_states', 'panda_gripper/joint_states'], 'rate': 30}],
+            {'source_list': ['franka/joint_states',
+                             [arm_id_1, '_gripper/joint_states'],
+                             [arm_id_2, '_gripper/joint_states']],
+             'rate': 30}],
     )
 
+    gripper_1_launch_file = GroupAction([  # keeps the arguments of the two grippers apart
+        IncludeLaunchDescription(
+            PythonLaunchDescriptionSource([PathJoinSubstitution(
+                [FindPackageShare('franka_gripper'), 'launch', 'gripper.launch.py'])]),
+            launch_arguments={'robot_ip': robot_ip_1,
+                              'arm_id': arm_id_1,
+                              use_fake_hardware_parameter_name: use_fake_hardware}.items(),
+            condition=IfCondition(load_gripper_1)
+        )
+    ])
+    gripper_2_launch_file = GroupAction([  # keeps the arguments of the two grippers apart
+        IncludeLaunchDescription(
+            PythonLaunchDescriptionSource([PathJoinSubstitution(
+                [FindPackageShare('franka_gripper'), 'launch', 'gripper.launch.py'])]),
+            launch_arguments={'robot_ip': robot_ip_2,
+                              'arm_id': arm_id_2,
+                              use_fake_hardware_parameter_name: use_fake_hardware}.items(),
+            condition=IfCondition(load_gripper_2)
+        )
+    ])
+
+    return [
+        rviz_node,
+        robot_state_publisher,
+        run_move_group_node,
+        ros2_control_node,
+        mongodb_server_node,
+        joint_state_publisher,
+        gripper_1_launch_file,
+        gripper_2_launch_file,
+        *load_controllers,
+    ]
+
+
+def generate_launch_description():
+    robot_type_arg = DeclareLaunchArgument(
+        'robot_type',
+        default_value=EnvironmentVariable('FRANKA_ROBOT_TYPE', default_value='panda'),
+        choices=list(ROBOTS),
+        description='Which robot to control. Defaults to the robot of the docker image.')
+    db_arg = DeclareLaunchArgument(
+        'db', default_value='False', description='Database flag'
+    )
     robot_ip_1_arg = DeclareLaunchArgument(
         robot_ip_1_parameter_name,
         description='Hostname or IP address of robot 1.')
@@ -274,7 +319,6 @@ def generate_launch_description():
     arm_id_2_arg = DeclareLaunchArgument(
         arm_id_2_parameter_name,
         description='Unique arm ID of robot 2.')
-    
     load_gripper_1_arg = DeclareLaunchArgument(
             load_gripper_1_parameter_name,
             default_value='false',
@@ -285,7 +329,6 @@ def generate_launch_description():
             default_value='false',
             description='Use Franka Gripper as an end-effector, otherwise, the robot is loaded '
                         'without an end-effector.')
-    
     use_fake_hardware_arg = DeclareLaunchArgument(
         use_fake_hardware_parameter_name,
         default_value='false',
@@ -295,40 +338,19 @@ def generate_launch_description():
         default_value='false',
         description="Fake sensor commands. Only valid when '{}' is true".format(
             use_fake_hardware_parameter_name))
-    
-    gripper_1_launch_file = IncludeLaunchDescription(
-        PythonLaunchDescriptionSource([PathJoinSubstitution(
-            [FindPackageShare('franka_gripper'), 'launch', 'gripper.launch.py'])]),
-        launch_arguments={'robot_ip': robot_ip_1,
-                          use_fake_hardware_parameter_name: use_fake_hardware}.items(),
-        condition=IfCondition(load_gripper_1)
-    )
-    gripper_2_launch_file = IncludeLaunchDescription(
-        PythonLaunchDescriptionSource([PathJoinSubstitution(
-            [FindPackageShare('franka_gripper'), 'launch', 'gripper.launch.py'])]),
-        launch_arguments={'robot_ip': robot_ip_2,
-                          use_fake_hardware_parameter_name: use_fake_hardware}.items(),
-        condition=IfCondition(load_gripper_2)
-    )
 
-    return LaunchDescription(
-        [robot_ip_1_arg,
-         robot_ip_2_arg,
-         arm_id_1_arg,
-         arm_id_2_arg,
-         use_fake_hardware_arg,
-         fake_sensor_commands_arg,
-         load_gripper_1_arg,
-         load_gripper_2_arg,
-         db_arg,
-         rviz_node,
-         robot_state_publisher,
-         run_move_group_node,
-         ros2_control_node,
-         mongodb_server_node,
-         joint_state_publisher,
-         gripper_1_launch_file,
-         gripper_2_launch_file
-         ]
-        + load_controllers
-    )
+    return LaunchDescription([
+        robot_type_arg,
+        db_arg,
+        robot_ip_1_arg,
+        robot_ip_2_arg,
+        arm_id_1_arg,
+        arm_id_2_arg,
+        load_gripper_1_arg,
+        load_gripper_2_arg,
+        use_fake_hardware_arg,
+        fake_sensor_commands_arg,
+        # Tells the nodes which limits apply, see multi_mode_controller/utils/robot_limits.h
+        SetEnvironmentVariable('FRANKA_ROBOT_TYPE', LaunchConfiguration('robot_type')),
+        OpaqueFunction(function=launch_setup),
+    ])

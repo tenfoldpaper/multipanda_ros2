@@ -13,3 +13,8 @@ distributed under the License is distributed on an "AS IS" BASIS,
 WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
+
+The FR3 in franka_description comes from the following projects, both under the Apache License 2.0:
+- limits, inertias and franka_description/meshes/fr3: franka_description 2.9.0,
+  Copyright 2023 Franka Robotics GmbH
+- franka_description/mujoco/fr3: MuJoCo Menagerie, see the README.md in that folder

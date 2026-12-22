@@ -9,12 +9,25 @@ set -e
 # *********************************************************
 
 # ==============================================================================
+# 0. Robot
+# ==============================================================================
+# Usage: ./run [panda|fr3]   (default: panda)
+# Each robot has its own image and container. They use different ROS domains, so that both
+# containers can run at the same time without starting controllers on the wrong robot.
+ROBOT_TYPE=${1:-panda}
+case "$ROBOT_TYPE" in
+    panda) NAME_SUFFIX="";     DOMAIN_ID=1 ;;
+    fr3)   NAME_SUFFIX="-fr3"; DOMAIN_ID=2 ;;
+    *)     echo "Usage: ./run [panda|fr3]"; exit 1 ;;
+esac
+
+# ==============================================================================
 # 1. Path and Identity Setup
 # ==============================================================================
 REPO_PATH=$(git rev-parse --show-toplevel)
 REPO_NAME=$(basename "$REPO_PATH")
 IMAGE_NAME="build-env"
-CONTAINER_NAME="multipanda-jazzy-$(id -un)"
+CONTAINER_NAME="multipanda-jazzy${NAME_SUFFIX}-$(id -un)"
 
 # Detect Architecture
 ARCH=$(uname -m)
@@ -23,7 +36,20 @@ case "$ARCH" in
     aarch64) TAG_ARCH="arm64" ;;
     *)       TAG_ARCH="$ARCH" ;;
 esac
-IMAGE_TAG="${IMAGE_NAME}:${REPO_NAME}-jazzy-${TAG_ARCH}"
+# Has to match the tag in tools/setup_env
+IMAGE_TAG="${IMAGE_NAME}:${REPO_NAME}-jazzy${NAME_SUFFIX}-${TAG_ARCH}"
+
+IMAGE_ID=$(docker image inspect -f '{{.Id}}' "$IMAGE_TAG" 2>/dev/null || true)
+CONTAINER_IMAGE_ID=$(docker container inspect -f '{{.Image}}' "$CONTAINER_NAME" 2>/dev/null || true)
+if [ -z "$IMAGE_ID" ] && [ -z "$CONTAINER_IMAGE_ID" ]; then
+    echo "The image for the $ROBOT_TYPE does not exist yet. Build it with: ./tools/setup_env $ROBOT_TYPE"
+    exit 1
+fi
+if [ -n "$IMAGE_ID" ] && [ -n "$CONTAINER_IMAGE_ID" ] && [ "$IMAGE_ID" != "$CONTAINER_IMAGE_ID" ]; then
+    echo "NOTE: $CONTAINER_NAME still uses an older image. To switch to the new one, stop the robot and run:"
+    echo "        docker rm -f $CONTAINER_NAME && ./run $ROBOT_TYPE"
+    echo "      This deletes the build, install and log folders, so build the workspace again afterwards."
+fi
 
 # ==============================================================================
 # 2. Hardware Support Checks
@@ -77,7 +103,7 @@ else
         --tty \
         --interactive \
         --env "DISPLAY=$DISPLAY" \
-        --env "ROS_DOMAIN_ID=1" \
+        --env "ROS_DOMAIN_ID=$DOMAIN_ID" \
         --volume "/tmp/.X11-unix:/tmp/.X11-unix:rw" \
         --volume "/dev:/dev" \
         --volume "$HOME:/host" \

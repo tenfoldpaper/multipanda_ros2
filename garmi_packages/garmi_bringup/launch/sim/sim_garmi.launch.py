@@ -1,7 +1,7 @@
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.launch_description_sources import FrontendLaunchDescriptionSource
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, Shutdown
+from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, SetEnvironmentVariable, Shutdown
 from launch.conditions import IfCondition, UnlessCondition
 from launch.substitutions import Command, FindExecutable, LaunchConfiguration, PathJoinSubstitution
 from launch_ros.actions import Node
@@ -103,6 +103,8 @@ def generate_launch_description():
     
 
     return LaunchDescription([
+        # GARMI has Panda arms, also if it is simulated in the docker image of the FR3
+        SetEnvironmentVariable('FRANKA_ROBOT_TYPE', 'panda'),
         # Launch args
         DeclareLaunchArgument(
             use_rviz_param,

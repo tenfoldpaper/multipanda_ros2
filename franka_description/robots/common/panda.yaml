@@ -1,0 +1,11 @@
+# Franka Emika Robot (Panda)
+meshes: meshes/visual
+
+joint_limits:
+  joint1: {lower: -2.8973, upper: 2.8973, velocity: 2.1750, effort: 87}
+  joint2: {lower: -1.7628, upper: 1.7628, velocity: 2.1750, effort: 87}
+  joint3: {lower: -2.8973, upper: 2.8973, velocity: 2.1750, effort: 87}
+  joint4: {lower: -3.0718, upper: -0.0698, velocity: 2.1750, effort: 87}
+  joint5: {lower: -2.8973, upper: 2.8973, velocity: 2.6100, effort: 12}
+  joint6: {lower: -0.0175, upper: 3.7525, velocity: 2.6100, effort: 12}
+  joint7: {lower: -2.8973, upper: 2.8973, velocity: 2.6100, effort: 12}

@@ -300,6 +300,19 @@ Each loaded controllet has its own set of internal variables, e.g. parameters an
 
 For a multi-arm example, please look at `dual_multimode.yaml`.
 
+### Limits of the robot
+The same controllets and motion generators work with the Panda and the FR3, although their names contain `panda`. `multi_mode_controller/utils/robot_limits.h` provides the limits of the robot in use, `robot_limits::current()`. The robot type comes from the environment variable `FRANKA_ROBOT_TYPE`, which the docker image sets to its robot. The launch files set it to their argument `robot_type` for everything they start.
+
+If you start a node of your own for the other robot, e.g. a motion generator for a simulated Panda in the docker image of the FR3, set the variable yourself:
+```
+FRANKA_ROBOT_TYPE=panda ros2 run panda_motion_generators panda_poly_c2_joint_motion_generator_node ...
+```
+
+The velocity limits of the FR3 depend on the position: the closer a joint is to its limit, the slower it has to be.
+- `panda_joint_velocity_controller` discards velocities that are too high for the current position.
+- `panda_poly_c2_joint_motion_generator` rejects goals whose trajectory would be too fast somewhere, and tells which joint is the problem. Use a smaller `v_scale` then.
+- `panda_dq_c1_cartesian_motion_generator` does not know the joint velocities of a Cartesian motion and cannot check them. `v_scale` is relative to the maximum Cartesian velocity, which is 3.0 m/s for the FR3 and 1.7 m/s for the Panda. The same `v_scale` is therefore faster on the FR3.
+
 ### Other resources
 An example python script that makes use of the MMC can be found in `mmc_demo_script.py`. It simply sleeps for 20 seconds between each controllet, and then activates the next controllet.
 

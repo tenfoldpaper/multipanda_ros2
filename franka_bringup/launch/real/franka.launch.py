@@ -17,21 +17,38 @@ import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, Shutdown
+from launch.actions import (DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction,
+                            SetEnvironmentVariable, Shutdown)
 from launch.conditions import IfCondition, UnlessCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
-from launch.substitutions import Command, FindExecutable, LaunchConfiguration, PathJoinSubstitution
+from launch.substitutions import (Command, EnvironmentVariable, FindExecutable,
+                                  LaunchConfiguration, PathJoinSubstitution)
 from launch_ros.actions import Node
 from launch_ros.substitutions import FindPackageShare
 
+# Everything that differs between the robots. To add a robot, add its files and an entry here.
+ROBOTS = {
+    'panda': {
+        'xacro_file': 'panda_arm.urdf.xacro',
+        'controllers': 'single_controllers.yaml',
+    },
+    'fr3': {
+        'xacro_file': 'fr3_arm.urdf.xacro',
+        'controllers': 'fr3_single_controllers.yaml',
+    },
+}
 
-def generate_launch_description():
-    robot_ip_parameter_name = 'robot_ip'
-    load_gripper_parameter_name = 'load_gripper'
-    use_fake_hardware_parameter_name = 'use_fake_hardware'
-    fake_sensor_commands_parameter_name = 'fake_sensor_commands'
-    use_rviz_parameter_name = 'use_rviz'
+robot_ip_parameter_name = 'robot_ip'
+load_gripper_parameter_name = 'load_gripper'
+use_fake_hardware_parameter_name = 'use_fake_hardware'
+fake_sensor_commands_parameter_name = 'fake_sensor_commands'
+use_rviz_parameter_name = 'use_rviz'
 
+
+def launch_setup(context):
+    robot_type = LaunchConfiguration('robot_type').perform(context)
+    robot = ROBOTS[robot_type]
+    arm_id = robot_type
     robot_ip = LaunchConfiguration(robot_ip_parameter_name)
     load_gripper = LaunchConfiguration(load_gripper_parameter_name)
     use_fake_hardware = LaunchConfiguration(use_fake_hardware_parameter_name)
@@ -39,10 +56,10 @@ def generate_launch_description():
     use_rviz = LaunchConfiguration(use_rviz_parameter_name)
 
     franka_xacro_file = os.path.join(get_package_share_directory('franka_description'), 'robots', 'real',
-                                     'panda_arm.urdf.xacro')
+                                     robot['xacro_file'])
     robot_description = Command(
         [FindExecutable(name='xacro'), ' ', franka_xacro_file, ' hand:=', load_gripper,
-         ' robot_ip:=', robot_ip, ' use_fake_hardware:=', use_fake_hardware,
+         ' arm_id:=', arm_id, ' robot_ip:=', robot_ip, ' use_fake_hardware:=', use_fake_hardware,
          ' fake_sensor_commands:=', fake_sensor_commands])
 
     rviz_file = os.path.join(get_package_share_directory('franka_description'), 'rviz',
@@ -53,32 +70,11 @@ def generate_launch_description():
             FindPackageShare('franka_bringup'),
             'config',
             'real',
-            'single_controllers.yaml',
+            robot['controllers'],
         ]
     )
 
-    return LaunchDescription([
-        DeclareLaunchArgument(
-            robot_ip_parameter_name,
-            description='Hostname or IP address of the robot.'),
-        DeclareLaunchArgument(
-            use_rviz_parameter_name,
-            default_value='false',
-            description='Visualize the robot in Rviz'),
-        DeclareLaunchArgument(
-            use_fake_hardware_parameter_name,
-            default_value='false',
-            description='Use fake hardware'),
-        DeclareLaunchArgument(
-            fake_sensor_commands_parameter_name,
-            default_value='false',
-            description="Fake sensor commands. Only valid when '{}' is true".format(
-                use_fake_hardware_parameter_name)),
-        DeclareLaunchArgument(
-            load_gripper_parameter_name,
-            default_value='false',
-            description='Use Franka Gripper as an end-effector, otherwise, the robot is loaded '
-                        'without an end-effector.'),
+    return [
         Node(
             package='robot_state_publisher',
             executable='robot_state_publisher',
@@ -91,7 +87,7 @@ def generate_launch_description():
             executable='joint_state_publisher',
             name='joint_state_publisher',
             parameters=[
-                {'source_list': ['franka/joint_states', 'panda_gripper/joint_states'],
+                {'source_list': ['franka/joint_states', f'{arm_id}_gripper/joint_states'],
                  'rate': 30}],
         ),
         Node(
@@ -122,6 +118,7 @@ def generate_launch_description():
             PythonLaunchDescriptionSource([PathJoinSubstitution(
                 [FindPackageShare('franka_gripper'), 'launch', 'gripper.launch.py'])]),
             launch_arguments={robot_ip_parameter_name: robot_ip,
+                              'arm_id': arm_id,
                               use_fake_hardware_parameter_name: use_fake_hardware}.items(),
             condition=IfCondition(load_gripper)
 
@@ -130,8 +127,41 @@ def generate_launch_description():
         Node(package='rviz2',
              executable='rviz2',
              name='rviz2',
-             arguments=['--display-config', rviz_file],
+             arguments=['--display-config', rviz_file, '--fixed-frame', f'{arm_id}_link0'],
              condition=IfCondition(use_rviz)
              )
+    ]
 
+
+def generate_launch_description():
+    return LaunchDescription([
+        DeclareLaunchArgument(
+            'robot_type',
+            default_value=EnvironmentVariable('FRANKA_ROBOT_TYPE', default_value='panda'),
+            choices=list(ROBOTS),
+            description='Which robot to control. Defaults to the robot of the docker image.'),
+        DeclareLaunchArgument(
+            robot_ip_parameter_name,
+            description='Hostname or IP address of the robot.'),
+        DeclareLaunchArgument(
+            use_rviz_parameter_name,
+            default_value='false',
+            description='Visualize the robot in Rviz'),
+        DeclareLaunchArgument(
+            use_fake_hardware_parameter_name,
+            default_value='false',
+            description='Use fake hardware'),
+        DeclareLaunchArgument(
+            fake_sensor_commands_parameter_name,
+            default_value='false',
+            description="Fake sensor commands. Only valid when '{}' is true".format(
+                use_fake_hardware_parameter_name)),
+        DeclareLaunchArgument(
+            load_gripper_parameter_name,
+            default_value='false',
+            description='Use Franka Gripper as an end-effector, otherwise, the robot is loaded '
+                        'without an end-effector.'),
+        # Tells the nodes which limits apply, see multi_mode_controller/utils/robot_limits.h
+        SetEnvironmentVariable('FRANKA_ROBOT_TYPE', LaunchConfiguration('robot_type')),
+        OpaqueFunction(function=launch_setup),
     ])

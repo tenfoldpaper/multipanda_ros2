@@ -1,7 +1,7 @@
 controller_names:
   - dual_panda_arm_controller
-  - panda_gripper_1
-  - panda_gripper_2
+  - left_gripper
+  - right_gripper
 
 dual_panda_arm_controller:
   action_ns: follow_joint_trajectory
@@ -23,16 +23,16 @@ dual_panda_arm_controller:
     - right_joint6
     - right_joint7
 
-panda_gripper_1:
-    action_ns: gripper_1_action
+left_gripper:
+    action_ns: gripper_action
     type: GripperCommand
     default: true
     joints:
       - left_finger_joint1
       - left_finger_joint2
 
-panda_gripper_2:
-    action_ns: gripper_2_action
+right_gripper:
+    action_ns: gripper_action
     type: GripperCommand
     default: true
     joints:

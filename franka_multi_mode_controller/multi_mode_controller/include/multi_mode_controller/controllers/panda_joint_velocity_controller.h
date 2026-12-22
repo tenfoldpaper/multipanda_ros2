@@ -23,6 +23,10 @@ public:
    virtual ~PandaJointVelocityController() = default;
 
 private:
+  bool initImpl(const std::vector<RobotData*>& robot_data,
+                rclcpp_lifecycle::LifecycleNode::SharedPtr& node, std::string name,
+                std::string resource) override final;
+
   bool desiredPoseCallbackImpl(Pose& p_d,
                                const Pose& p,
                                const GoalMsg& msg)

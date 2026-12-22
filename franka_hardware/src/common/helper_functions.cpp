@@ -9,6 +9,11 @@ namespace franka_hardware {
     return mainStr.compare(0, toMatch.size(), toMatch) == 0;
   };
   
+bool is_interface_of_arm(const std::string& interface_name, const std::string& arm_name){
+  return startsWith(interface_name, arm_name + "_joint") ||
+         startsWith(interface_name, arm_name + "_ee_cartesian_");
+}
+
 bool all_of_element_has_string(std::vector<std::string> vec, std::string content){
   if(vec.size() == 0){
     return false;

@@ -20,7 +20,7 @@ import os
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import (DeclareLaunchArgument, ExecuteProcess, IncludeLaunchDescription,
-                            Shutdown)
+                            SetEnvironmentVariable, Shutdown)
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource, FrontendLaunchDescriptionSource
 from launch.substitutions import Command, FindExecutable, LaunchConfiguration, PathJoinSubstitution
@@ -296,7 +296,9 @@ def generate_launch_description():
                     'Defaults to the "communication_test" pose.')
     
     return LaunchDescription(
-        [initial_pose_1_arg,
+        # GARMI has Panda arms, also if it is simulated in the docker image of the FR3
+        [SetEnvironmentVariable('FRANKA_ROBOT_TYPE', 'panda'),
+         initial_pose_1_arg,
          initial_pose_2_arg,
          db_arg,
          rviz_node,

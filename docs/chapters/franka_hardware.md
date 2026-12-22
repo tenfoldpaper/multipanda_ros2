@@ -15,6 +15,8 @@ While the low-level implementations are different, with the real one using `libf
 ## Interface for real robots
 The real robot interface `FrankaMultiHardwareInterface` implements a wrapper around the `libfranka` to connect to the robot. The core logic of the wrapper is in the `Robot` class in `robot.cpp/hpp`. `libfranka` offers 5 different control modes (joint torque, position, velocity and Cartesian position, velocity). For each of the control mode, there is a corresponding callback function that returns the corresponding mode's variable. These callback functions do not implement any inherent logic; they simply write the data passed from the `FrankaMultiHardwareInterface` to the robot. As such, all safety features and command calculation needs to be handled by the controller that make use of these. Additionally, they implement several ROS2 service callbacks for changing the internal parameters of the robot on the FCI level.
 
+The driver is the same for the Panda and the FR3. Only the `libfranka` version differs, which is why each robot has its own docker image. If the robot and the image do not match, the driver stops with a message that names the right container.
+
 Each `Robot` class additionally contains a `ModelFranka`, which provides a wrapper around the `franka::Model` class function calls offered by `libfranka`. This `ModelFranka` class is inherited from `ModelBase`, which provides a shared interface to enable controllers that require model data to be agnostic to whether the robot is real or simulated.
 
 The `FrankaMultiHardwareInterface` class, upon being started, goes through the following stages:

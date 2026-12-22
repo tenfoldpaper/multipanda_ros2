@@ -5,12 +5,11 @@
 #include <rclcpp/rclcpp.hpp>
 // #include <franka_msgs/msg/franka_state.hpp>
 
-#include <multi_mode_controller/utils/panda_limits.h>
+#include <multi_mode_controller/utils/robot_limits.h>
 #include <multi_mode_control_msgs/srv/get_robot_states.hpp>
 #include <multi_mode_control_msgs/srv/set_controllers.hpp>
 
 using namespace panda_motion_generators;
-namespace PL = panda_limits;
 using CartesianGoalMsg = multi_mode_control_msgs::msg::CartesianImpedanceGoal;
 using multi_mode_control_msgs::msg::Controller;
 using multi_mode_control_msgs::srv::GetRobotStates;
@@ -31,8 +30,8 @@ PandaDqC1CartesianMotionGenerator::PandaDqC1CartesianMotionGenerator(
                                 robot_state_srv_name,
                                 controller_name,
                                 desired_pose_name,
-                                PL::tD_max,
-                                PL::rD_max) {
+                                robot_limits::current().tD_max,
+                                robot_limits::current().rD_max) {
   controllet_name_ = controllet_name;
 };
 
@@ -46,7 +45,7 @@ CartesianGoalMsg PandaDqC1CartesianMotionGenerator::convertToMsg(
   g.pose.orientation.x = goal.pos.q(1);
   g.pose.orientation.y = goal.pos.q(2);
   g.pose.orientation.z = goal.pos.q(3);
-  Eigen::Matrix<double, 7, 1> q_n = 0.5*(PL::q_min + PL::q_max);
+  Eigen::Matrix<double, 7, 1> q_n = 0.5*(robot_limits::current().q_min + robot_limits::current().q_max);
   g.q_n = {q_n[0], q_n[1], q_n[2], q_n[3], q_n[4], q_n[5], q_n[6]};
   return g;
 }

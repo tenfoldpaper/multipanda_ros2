@@ -152,6 +152,8 @@ class MotionGeneratorRosInterface :
         std::lock_guard<std::mutex> lock(abort_reason_mutex_);
         abort_reason_ = "being unable to generate the trajectory.";
       }
+      RCLCPP_WARN(this->node_->get_logger(), "%s: Could not generate the trajectory, rejecting the "
+                  "goal. %s", name_.c_str(), this->error_.c_str());
       // abort_ = true;
       return rclcpp_action::GoalResponse::REJECT;
     }

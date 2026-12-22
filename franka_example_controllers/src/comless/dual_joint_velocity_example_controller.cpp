@@ -130,9 +130,10 @@ void DualJointVelocityExampleController::updateJointStates() {
     for (size_t i = 0; i < state_interfaces_.size(); i++) {
       const auto& position_interface = state_interfaces_.at(2 * i);
       const auto& velocity_interface = state_interfaces_.at(2 * i + 1);
-      if(position_interface.get_prefix_name().find(arm_container_pair.first) == std::string::npos || 
-         velocity_interface.get_prefix_name().find(arm_container_pair.first) == std::string::npos ){
-          // if either position or velocity interface does not contain the ID of the arm, skip
+      const std::string joint_prefix = arm_container_pair.first + "_joint";
+      if(position_interface.get_prefix_name().rfind(joint_prefix, 0) != 0 ||
+         velocity_interface.get_prefix_name().rfind(joint_prefix, 0) != 0){
+          // if either position or velocity interface does not belong to the arm, skip
           continue;
       };
 

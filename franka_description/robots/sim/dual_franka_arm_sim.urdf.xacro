@@ -1,0 +1,51 @@
+<?xml version='1.0' encoding='utf-8'?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="franka">
+  <!-- Used by the file of each robot, e.g. dual_fr3_arm_sim.urdf.xacro. They set robot_type to panda or fr3. -->
+  <xacro:arg name="arm_id_1" default="left"/> <!-- Name of this arm -->
+  <xacro:arg name="arm_id_2" default="right"/> <!-- Name of this arm -->
+  <xacro:arg name="hand_1" default="false"/> <!-- Should a franka_gripper be mounted at the flange?" -->
+  <xacro:arg name="hand_2" default="false"/> <!-- Should a franka_gripper be mounted at the flange?" -->
+  <xacro:arg name="initial_positions_1" default="0.0 ${-pi/4} 0.0 ${-3*pi/4} 0.0 ${pi/2} ${pi/4}"/> <!-- initial joint positions of the robot-->
+  <xacro:arg name="initial_positions_2" default="0.0 ${-pi/4} 0.0 ${-3*pi/4} 0.0 ${pi/2} ${pi/4}"/> <!-- initial joint positions of the robot-->
+
+  
+  <link name="base_link">
+    <visual>
+      <geometry>
+         <box size="0.1 0.1 0.1"/>
+      </geometry>
+      <origin rpy="0 0 0" xyz="0 0 0"/>
+    </visual>
+    <collision>
+      <geometry>
+         <box size="0.1 0.1 0.1"/>
+      </geometry>
+      <origin rpy="0 0 0" xyz="0 0 0"/>
+    </collision>
+  </link>
+
+  <xacro:include filename="$(find franka_description)/robots/common/franka_arm.xacro"/>
+  <!--
+  <xacro:franka_arm robot_type="$(arg robot_type)" arm_id="$(arg arm_id_1)" connected_to="base_link" rpy="${-90 * pi/180} 0 ${-90 * pi/180}"  xyz="-143.26e-3 +600e-3 924.51e-3" safety_distance="0.03"/>
+  <xacro:franka_arm robot_type="$(arg robot_type)" arm_id="$(arg arm_id_2)" connected_to="base_link" rpy="${+90 * pi/180} 0 ${+90 * pi/180}"  xyz="-143.26e-3 -600e-3 924.51e-3" safety_distance="0.03"/>
+  -->
+  <xacro:franka_arm robot_type="$(arg robot_type)" arm_id="$(arg arm_id_1)" connected_to="base_link" rpy="0 0 0"  xyz="0 +0.26 0" safety_distance="0.03"/>
+  <xacro:franka_arm robot_type="$(arg robot_type)" arm_id="$(arg arm_id_2)" connected_to="base_link" rpy="0 0 0"  xyz="0 -0.26 0" safety_distance="0.03"/>
+
+  <xacro:if value="$(arg hand_1)">
+    <xacro:include filename="$(find franka_description)/robots/common/hand.xacro"/>
+    <xacro:hand ns="$(arg arm_id_1)" rpy="0 0 ${-pi/4}" connected_to="$(arg arm_id_1)_link8" safety_distance="0.03"/>
+  </xacro:if>
+  <xacro:if value="$(arg hand_2)">
+    <xacro:include filename="$(find franka_description)/robots/common/hand.xacro"/>
+    <xacro:hand ns="$(arg arm_id_2)" rpy="0 0 ${-pi/4}" connected_to="$(arg arm_id_2)_link8" safety_distance="0.03"/>
+  </xacro:if>
+  <xacro:include filename="$(find franka_description)/robots/sim/dual_panda_arm_sim.ros2_control.xacro"/>
+  <xacro:dual_panda_mjros_ros2_control 
+      ns_1="$(arg arm_id_1)" 
+      ns_2="$(arg arm_id_2)" 
+      hand_1="$(arg hand_1)" 
+      hand_2="$(arg hand_2)" 
+      initial_positions_1="$(arg initial_positions_1)"
+      initial_positions_2="$(arg initial_positions_2)"/>
+</robot>

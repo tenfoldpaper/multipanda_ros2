@@ -13,6 +13,12 @@ namespace franka_hardware {
 
   bool startsWith(const std::string& mainStr, const std::string& toMatch);
   
+  /**
+   * Whether a joint or Cartesian command interface belongs to the arm. The name has to match exactly,
+   * in case one arm is called "fr3" and the other one "fr3_left".
+  */
+  bool is_interface_of_arm(const std::string& interface_name, const std::string& arm_name);
+
   bool all_of_element_has_string(std::vector<std::string> vec, std::string content);
   
   /**

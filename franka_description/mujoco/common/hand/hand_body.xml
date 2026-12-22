@@ -1,0 +1,43 @@
+<!-- The Franka Hand, to be included in the flange of an arm. See hand.xml. -->
+<mujocoinclude>
+  <body name="hand" childclass="hand" quat="0.9238795 0 0 -0.3826834" gravcomp="1">
+    <inertial mass="0.73" pos="-0.01 0 0.03"
+        diaginertia="0.001 0.0025 0.0017"/>
+    <geom mesh="hand_0" material="hand_off_white" class="hand_visual"/>
+    <geom mesh="hand_1" material="hand_black" class="hand_visual"/>
+    <geom mesh="hand_2" material="hand_black" class="hand_visual"/>
+    <geom mesh="hand_3" material="hand_white" class="hand_visual"/>
+    <geom mesh="hand_4" material="hand_off_white" class="hand_visual"/>
+    <geom mesh="hand_c" class="hand_collision"/>
+    <body pos="0 0 0.1034">
+      <inertial mass="1e-10" pos="0 0 0" diaginertia="1e-10 1e-10 1e-10"/>
+      <site name="ee_site" size="0.01" rgba=".8 .2 .1 0"/>
+    </body>
+    <body name="left_finger" pos="0 0 0.0584" gravcomp="1">
+      <inertial mass="0.015" pos="0 0 0"
+          diaginertia="2.375e-6 2.375e-6 7.5e-7"/>
+      <joint name="finger_joint1" class="finger"/>
+      <geom mesh="finger_0" material="hand_off_white" class="hand_visual"/>
+      <geom mesh="finger_1" material="hand_black" class="hand_visual"/>
+      <geom mesh="finger_0" class="hand_collision"/>
+      <geom class="fingertip_pad_collision_1"/>
+      <geom class="fingertip_pad_collision_2"/>
+      <geom class="fingertip_pad_collision_3"/>
+      <geom class="fingertip_pad_collision_4"/>
+      <geom class="fingertip_pad_collision_5"/>
+    </body>
+    <body name="right_finger" pos="0 0 0.0584" quat="0 0 0 1" gravcomp="1">
+      <inertial mass="0.015" pos="0 0 0"
+          diaginertia="2.375e-6 2.375e-6 7.5e-7"/>
+      <joint name="finger_joint2" class="finger"/>
+      <geom mesh="finger_0" material="hand_off_white" class="hand_visual"/>
+      <geom mesh="finger_1" material="hand_black" class="hand_visual"/>
+      <geom mesh="finger_0" class="hand_collision"/>
+      <geom class="fingertip_pad_collision_1"/>
+      <geom class="fingertip_pad_collision_2"/>
+      <geom class="fingertip_pad_collision_3"/>
+      <geom class="fingertip_pad_collision_4"/>
+      <geom class="fingertip_pad_collision_5"/>
+    </body>
+  </body>
+</mujocoinclude>

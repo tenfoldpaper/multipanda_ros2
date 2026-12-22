@@ -1,0 +1,192 @@
+<!--
+  One FR3 arm with its hand. The scenes attach it with the prefix "<arm_id>_", which franka_hardware
+  expects in front of all names below. See README.md for its origin.
+-->
+<mujoco model="fr3_arm">
+  <compiler angle="radian" meshdir="assets"/>
+
+  <!-- The end effector. To mount another one, replace this include and the one in link8. The end
+       effector has to contain the site "ee_site". -->
+  <include file="../common/hand/hand.xml"/>
+
+  <default>
+    <default class="arm">
+      <!-- Identified in torque control. Joints 5 to 7 have their own values below. -->
+      <joint damping="0.21" armature="0.195" frictionloss="1.137"/>
+      <site type="sphere" size="0.01" group="4"/>
+      <default class="visual">
+        <geom type="mesh" group="1" contype="0" conaffinity="0"/>
+      </default>
+      <default class="collision">
+        <geom type="mesh" group="3" mass="0" density="0"/>
+      </default>
+    </default>
+  </default>
+
+  <asset>
+    <material name="black" rgba=".2 .2 .2 1"/>
+    <material name="white" rgba="1 1 1 1"/>
+    <material name="red" rgba="1 0.072272 0.039546 1"/>
+    <material name="gray" rgba="0.863156 0.863156 0.863157 1"/>
+    <material name="button_green" rgba="0.102241 0.571125 0.102242 1"/>
+    <material name="button_red" rgba="0.520996 0.008023 0.013702 1"/>
+    <material name="button_blue" rgba="0.024157 0.445201 0.737911 1"/>
+
+    <mesh file="link0_0.obj"/>
+    <mesh file="link0_1.obj"/>
+    <mesh file="link0_2.obj"/>
+    <mesh file="link0_3.obj"/>
+    <mesh file="link0_4.obj"/>
+    <mesh file="link0_5.obj"/>
+    <mesh file="link0_6.obj"/>
+    <mesh file="link1.obj"/>
+    <mesh file="link2.obj"/>
+    <mesh file="link3_0.obj"/>
+    <mesh file="link3_1.obj"/>
+    <mesh file="link4_0.obj"/>
+    <mesh file="link4_1.obj"/>
+    <mesh file="link5_0.obj"/>
+    <mesh file="link5_1.obj"/>
+    <mesh file="link5_2.obj"/>
+    <mesh file="link6_0.obj"/>
+    <mesh file="link6_1.obj"/>
+    <mesh file="link6_2.obj"/>
+    <mesh file="link6_3.obj"/>
+    <mesh file="link6_4.obj"/>
+    <mesh file="link6_5.obj"/>
+    <mesh file="link6_6.obj"/>
+    <mesh file="link6_7.obj"/>
+    <mesh file="link7_0.obj"/>
+    <mesh file="link7_1.obj"/>
+    <mesh file="link7_2.obj"/>
+    <mesh file="link7_3.obj"/>
+
+    <mesh name="link0_coll" file="link0.stl"/>
+    <mesh name="link1_coll" file="link1.stl"/>
+    <mesh name="link2_coll" file="link2.stl"/>
+    <mesh name="link3_coll" file="link3.stl"/>
+    <mesh name="link4_coll" file="link4.stl"/>
+    <mesh name="link5_coll" file="link5.stl"/>
+    <mesh name="link6_coll" file="link6.stl"/>
+    <mesh name="link7_coll" file="link7.stl"/>
+  </asset>
+
+  <worldbody>
+    <body name="link0" childclass="arm" gravcomp="1">
+      <geom mesh="link0_0" material="black" class="visual"/>
+      <geom mesh="link0_1" material="white" class="visual"/>
+      <geom mesh="link0_2" material="white" class="visual"/>
+      <geom mesh="link0_3" material="white" class="visual"/>
+      <geom mesh="link0_4" material="white" class="visual"/>
+      <geom mesh="link0_5" material="red" class="visual"/>
+      <geom mesh="link0_6" material="black" class="visual"/>
+      <geom name="link0_collision" mesh="link0_coll" class="collision"/>
+      <body name="link1" gravcomp="1" pos="0 0 0.333">
+        <inertial pos="4.128e-07 -0.0181251 -0.0386036" quat="0.998098 -0.0605364 0.00380499 0.0110109" mass="2.92747"
+          diaginertia="0.0239286 0.0227246 0.00610634"/>
+        <site name="joint1_site"/>
+        <joint name="joint1" axis="0 0 1" range="-2.9007 2.9007"/>
+        <geom name="link1_collision" class="collision" mesh="link1_coll"/>
+        <geom material="white" mesh="link1" class="visual"/>
+        <body name="link2" gravcomp="1" quat="1 -1 0 0">
+          <inertial pos="0.00318289 -0.0743222 0.00881461" quat="0.502599 0.584437 -0.465998 0.434366" mass="2.93554"
+            diaginertia="0.0629567 0.0411924 0.0246371"/>
+          <site name="joint2_site"/>
+          <joint name="joint2" axis="0 0 1" range="-1.8361 1.8361"/>
+          <geom material="white" mesh="link2" class="visual"/>
+          <geom name="link2_collision" class="collision" mesh="link2_coll"/>
+          <body name="link3" gravcomp="1" pos="0 -0.316 0" quat="1 1 0 0">
+            <inertial pos="0.0407016 -0.00482006 -0.0289731" quat="0.921025 -0.244161 0.155272 0.260745" mass="2.2449"
+              diaginertia="0.0267409 0.0189869 0.0171587"/>
+            <site name="joint3_site"/>
+            <joint name="joint3" axis="0 0 1" range="-2.9007 2.9007"/>
+            <geom mesh="link3_0" material="white" class="visual"/>
+            <geom mesh="link3_1" material="black" class="visual"/>
+            <geom name="link3_collision" class="collision" mesh="link3_coll"/>
+            <body name="link4" gravcomp="1" pos="0.0825 0 0" quat="1 1 0 0">
+              <inertial pos="-0.0459101 0.0630493 -0.00851879" quat="0.438018 0.803311 0.00937812 0.403414"
+                mass="2.6156" diaginertia="0.05139 0.0372717 0.0160047"/>
+              <site name="joint4_site"/>
+              <joint name="joint4" axis="0 0 1" range="-3.0770 -0.1169"/>
+              <geom mesh="link4_0" material="white" class="visual"/>
+              <geom mesh="link4_1" material="black" class="visual"/>
+              <geom name="link4_collision" class="collision" mesh="link4_coll"/>
+              <body name="link5" gravcomp="1" pos="-0.0825 0.384 0" quat="1 -1 0 0">
+                <inertial pos="-0.00160396 0.0292536 -0.0972966" quat="0.919031 0.125604 0.0751531 -0.366003"
+                  mass="2.32712" diaginertia="0.0579335 0.0449144 0.0130634"/>
+                <site name="joint5_site"/>
+                <joint name="joint5" axis="0 0 1" range="-2.8763 2.8763" armature="0.074" frictionloss="0.763"/>
+                <geom mesh="link5_0" material="white" class="visual"/>
+                <geom mesh="link5_1" material="white" class="visual"/>
+                <geom mesh="link5_2" material="black" class="visual"/>
+                <geom name="link5_collision" class="collision" mesh="link5_coll"/>
+                <body name="link6" gravcomp="1" quat="1 1 0 0">
+                  <inertial pos="0.0597131 -0.0410295 -0.0101693" quat="0.621301 0.552665 0.510011 0.220081"
+                    mass="1.81704" diaginertia="0.0175039 0.0161123 0.00193529"/>
+                  <site name="joint6_site"/>
+                  <joint name="joint6" axis="0 0 1" range="0.4398 4.6216" armature="0.074" frictionloss="0.44"/>
+                  <geom mesh="link6_0" material="button_green" class="visual"/>
+                  <geom mesh="link6_1" material="white" class="visual"/>
+                  <geom mesh="link6_2" material="white" class="visual"/>
+                  <geom mesh="link6_3" material="gray" class="visual"/>
+                  <geom mesh="link6_4" material="button_red" class="visual"/>
+                  <geom mesh="link6_5" material="white" class="visual"/>
+                  <geom mesh="link6_6" material="black" class="visual"/>
+                  <geom mesh="link6_7" material="button_blue" class="visual"/>
+                  <geom name="link6_collision" class="collision" mesh="link6_coll"/>
+                  <body name="link7" gravcomp="1" pos="0.088 0 0" quat="1 1 0 0">
+                    <inertial pos="0.00452258 0.00862619 -0.0161633" quat="0.727579 0.0978688 -0.24906 0.63168"
+                      mass="0.627143" diaginertia="0.000223836 0.000223642 5.64132e-07"/>
+                    <site name="joint7_site"/>
+                    <joint name="joint7" axis="0 0 1" range="-3.0508 3.0508" armature="0.074"
+                      frictionloss="0.248"/>
+                    <geom mesh="link7_0" material="black" class="visual"/>
+                    <geom mesh="link7_1" material="white" class="visual"/>
+                    <geom mesh="link7_2" material="white" class="visual"/>
+                    <geom mesh="link7_3" material="black" class="visual"/>
+                    <geom name="link7_collision" class="collision" mesh="link7_coll"/>
+                    <body name="link8" pos="0 0 0.107" gravcomp="1">
+                      <site name="flange_site"/>
+                      <include file="../common/hand/hand_body.xml"/>
+                    </body>
+                  </body>
+                </body>
+              </body>
+            </body>
+          </body>
+        </body>
+      </body>
+    </body>
+  </worldbody>
+
+  <contact>
+    <exclude body1="link0" body2="link1"/>
+  </contact>
+
+  <!-- franka_hardware enables the actuators of the active command interface -->
+  <actuator>
+    <motor name="act_trq1" joint="joint1" ctrlrange="-87 87"/>
+    <motor name="act_trq2" joint="joint2" ctrlrange="-87 87"/>
+    <motor name="act_trq3" joint="joint3" ctrlrange="-87 87"/>
+    <motor name="act_trq4" joint="joint4" ctrlrange="-87 87"/>
+    <motor name="act_trq5" joint="joint5" ctrlrange="-12 12"/>
+    <motor name="act_trq6" joint="joint6" ctrlrange="-12 12"/>
+    <motor name="act_trq7" joint="joint7" ctrlrange="-12 12"/>
+
+    <position name="act_pos1" joint="joint1" kp="10" kv="1"/>
+    <position name="act_pos2" joint="joint2" kp="10" kv="1"/>
+    <position name="act_pos3" joint="joint3" kp="10" kv="1"/>
+    <position name="act_pos4" joint="joint4" kp="10" kv="1"/>
+    <position name="act_pos5" joint="joint5" kp="10" kv="1"/>
+    <position name="act_pos6" joint="joint6" kp="10" kv="1"/>
+    <position name="act_pos7" joint="joint7" kp="10" kv="1"/>
+
+    <velocity name="act_vel1" joint="joint1" kv="1"/>
+    <velocity name="act_vel2" joint="joint2" kv="1"/>
+    <velocity name="act_vel3" joint="joint3" kv="1"/>
+    <velocity name="act_vel4" joint="joint4" kv="1"/>
+    <velocity name="act_vel5" joint="joint5" kv="1"/>
+    <velocity name="act_vel6" joint="joint6" kv="1"/>
+    <velocity name="act_vel7" joint="joint7" kv="1"/>
+  </actuator>
+</mujoco>

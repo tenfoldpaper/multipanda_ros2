@@ -26,7 +26,7 @@ class PolyC2JointMotionGenerator :
    * Constructor for the PolyC2JointMotionGenerator. 
    * Initializes the PolyC2JointMotionGeneratorBase (MGB) and MotionGeneratorRosInterface (MGRI), 
    * which it inherits from.
-   * The min/max args are usually grabbed from multi_mode_controller/utils/panda_limits.h .
+   * The min/max args are usually grabbed from multi_mode_controller/utils/robot_limits.h .
    * @param[in] action_name (MGRI) To Name of the action server.
    * @param[in] robot_state_srv_name (MGRI) Fully qualified name of the getRobotState service server, e.g. /panda/get_robot_states
    * @param[in] controller_name (MGRI) Name of the multi-mode controller, e.g. multi_mode_controller

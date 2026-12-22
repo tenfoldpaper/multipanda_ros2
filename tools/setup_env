@@ -17,9 +17,12 @@ DOCKER_CLEAN=false
 GIT_CLEAN=false
 DRY_RUN=false
 DOCKER_ARGS=()
+ROBOT_TYPE=panda
 
 show_help() {
-    echo "Usage: .tools/setup [OPTIONS]"
+    echo "Usage: ./tools/setup_env [panda|fr3] [OPTIONS]"
+    echo ""
+    echo "Builds the docker image for the given robot (default: panda)."
     echo ""
     echo "Options:"
     echo "  --git-clean   Remove all ignored files via 'git clean -fdX'"
@@ -31,6 +34,7 @@ show_help() {
 
 while [[ $# -gt 0 ]]; do
     case $1 in
+        panda|fr3) ROBOT_TYPE=$1; shift ;;
         --git-clean) GIT_CLEAN=true; shift ;;
         --clean) DOCKER_CLEAN=true; shift ;;
         --dry-run) DRY_RUN=true; shift ;;
@@ -137,13 +141,18 @@ if $DOCKER_CLEAN; then
     run_cmd docker system prune --force
 fi
 
-IMAGE_TAG="build-env:${REPO_NAME}-jazzy-${TAG_ARCH}"
+# Has to match the tag in ./run
+case "$ROBOT_TYPE" in
+    panda) IMAGE_TAG="build-env:${REPO_NAME}-jazzy-${TAG_ARCH}" ;;
+    *)     IMAGE_TAG="build-env:${REPO_NAME}-jazzy-${ROBOT_TYPE}-${TAG_ARCH}" ;;
+esac
 echo "Building image: $IMAGE_TAG"
 
 run_cmd docker build \
     -t "$IMAGE_TAG" \
+    --build-arg "ROBOT_TYPE=$ROBOT_TYPE" \
     "${DOCKER_ARGS[@]}" \
     -f "$DOCKERFILE" \
     "$(dirname "$DOCKERFILE")"
 
-echo "★ $REPO_NAME image is ready! ★"
+echo "★ $REPO_NAME image for the $ROBOT_TYPE is ready! Start it with: ./run $ROBOT_TYPE ★"

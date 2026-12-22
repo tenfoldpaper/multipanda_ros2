@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="panda">
+  <xacro:property name="robot_type" value="$(arg robot_type)"/>
   <xacro:macro name="group_definition" params="group_name arm_id tip_link">
     <group name="${group_name}">
       <chain base_link="${arm_id}_link0" tip_link="${tip_link}"/>
@@ -18,7 +19,7 @@
       <joint name="${arm_id}_joint1" value="0"/>
       <joint name="${arm_id}_joint2" value="0"/>
       <joint name="${arm_id}_joint3" value="0"/>
-      <joint name="${arm_id}_joint4" value="-0.1"/>
+      <joint name="${arm_id}_joint4" value="${-0.2 if robot_type == 'fr3' else -0.1}"/> <!-- the FR3 only reaches -0.1169 -->
       <joint name="${arm_id}_joint5" value="0"/>
       <joint name="${arm_id}_joint6" value="${pi/2}"/>
       <joint name="${arm_id}_joint7" value="${pi/4}"/>

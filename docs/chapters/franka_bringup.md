@@ -8,7 +8,8 @@ The launch files are where you define the various configurations for starting up
 ## The launch files
 ### Real robot launch files
 The argument for the real robot launch files (i.e. the ones without `sim`) are:
-- the robot's name `arm_id` -- this is fixed to `panda` for the single-arm version.
+- the robot type `robot_type`, `panda` or `fr3`. By default, it is the robot of the docker image. The files that belong to each robot are listed in `ROBOTS` at the top of the launch file.
+- the robot's name `arm_id` -- this is fixed to `panda` or `fr3` for the single-arm version.
 - the robot's IP address `robot_ip`, 
 - its gripper configuration `hand`,
 - RVIZ visualization toggle, `use_rviz`. 
@@ -16,11 +17,12 @@ The argument for the real robot launch files (i.e. the ones without `sim`) are:
 
 Hard-coded values for the real robot launch files are:
 - the URDF path, 
-- `ros2_control`'s `yaml` configuration file.
+- `ros2_control`'s `yaml` configuration file. A single FR3 has its own files, which start with `fr3_`. The files for two arms are the same for both robots.
 
 ### Sim robot launch files
 The argument for the MuJoCo simulated robot launch files (i.e. `sim`s) are:
-- the robot's name `arm_id` -- this is fixed to `panda` for the single-arm version.
+- the robot type `robot_type`, `panda` or `fr3`. By default, it is the robot of the docker image. The files that belong to each robot are listed in `ROBOTS` at the top of the launch file.
+- the robot's name `arm_id` -- this is fixed to `panda` or `fr3` for the single-arm version.
 - its gripper configuration `hand`,
 - RVIZ visualization toggle, `use_rviz`,
 

@@ -1,5 +1,5 @@
 # Documentation for multipanda_ros2
-`multipanda_ros2` is a `ros2_control`-based framework for the popular, now unsupported, Franka Emika Robot (Panda).
+`multipanda_ros2` is a `ros2_control`-based framework for the popular, now unsupported, Franka Emika Robot (Panda) and its successor, the Franka Research 3 (FR3).
 It is built on ROS2 Jazzy, and as a consequence, Ubuntu 24.04. Support for newer versions will be released as they come.
 It is capable of controlling an arbitrary number of locally connected FCI-enabled robots accessible via their IP addresses.
 The primary features of the framework include:
@@ -58,7 +58,16 @@ PLUGINLIB_EXPORT_CLASS(franka_example_controllers::CartesianImpedanceExampleCont
 Franka Hand action server written by Franka Emika, copied from their repository.
 
 ### franka_moveit_config
-A package that contains the `moveit` configuration files, along with example launch files.
+A package that contains the `moveit` configuration files, along with example launch files. `moveit.launch.py` and `dual_moveit.launch.py` are for the real robot, `sim_moveit.launch.py` and `sim_dual_moveit.launch.py` for the simulation. The argument `robot_type` selects the robot, `panda` or `fr3`; it defaults to the robot of the docker image.
+
+| | Panda | FR3 |
+| --- | --- | --- |
+| Planning groups, single arm | `panda_arm`, `panda_manipulator` | `fr3_arm`, `fr3_manipulator` |
+| Planning group of two arms | `dual_panda` | `dual_fr3` |
+| Trajectory controllers | `panda_arm_controller`, `dual_panda_arm_controller` | `fr3_arm_controller`, `dual_fr3_arm_controller` |
+| Files in `config`, e.g. | `panda_joint_limits.yaml` | `fr3_joint_limits.yaml` |
+
+The FR3 has to be slower the closer a joint is to its limit, which MoveIt does not know. `fr3_joint_limits.yaml` therefore contains lower velocities than the robot allows. Closer than 0.6 rad to a joint limit, plan with a low velocity scaling. The named pose `extended` bends the elbow of the FR3 a bit more, because its joint 4 cannot be stretched as far.
 
 ### franka_msgs
 All custom messages/services/actions are included here, except for the ones used by the multi-mode controller.

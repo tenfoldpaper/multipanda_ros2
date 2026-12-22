@@ -12,7 +12,7 @@ The simulation is designed as a plugin to the [`mujoco_ros_pkg`](https://github.
 
 It uses the unmodified upstream repository, which is included as a submodule and pinned to version 2.2.0 (commit `3529d12`), with MuJoCo 4.2.0. Its generic `SystemInterface` is used for simple robot setups (e.g. a Panda arm mounted on a mobile base).
 
-Work is ongoing to integrate FR3 into the architecture.
+Both the Panda and its successor, the Franka Research 3 (FR3), are supported.
 
 ## Documentation
 
@@ -53,14 +53,28 @@ git clone --recursive https://github.com/tenfoldpaper/multipanda_ros2.git
 ```
 cd multipanda_ros2
 ```
-3. Build the docker image by running one command (takes some time):
+3. Build the docker image for your robot by running one command (takes some time):
 ```
-./tools/setup_env
+./tools/setup_env panda   # Franka Emika Robot (Panda)
+./tools/setup_env fr3     # Franka Research 3
 ```
-4. Once the image is built, start the development container:
+No `libfranka` version supports both robots, so each robot has its own image. If you use both, build both; they share everything except `libfranka`.
+
+| Robot | Robot system version | `libfranka` | Container | `ROS_DOMAIN_ID` |
+| --- | --- | --- | --- | --- |
+| `panda` (default) | 4.2.1 or newer 4.x | 0.9.2 | `multipanda-jazzy-$(id -un)` | 1 |
+| `fr3` | 5.9.0 or newer | 0.20.5 | `multipanda-jazzy-fr3-$(id -un)` | 2 |
+
+The launch files for the real robot, the simulation and MoveIt use the robot of the docker image. The names of a single FR3 start with `fr3` instead of `panda`, e.g. `fr3_joint1`, `fr3_gripper` and `fr3_arm_controller`.
+
+The FR3 has only been tested in the simulation and with a fake robot so far. When you use the real FR3 for the first time, start slowly and keep the emergency stop within reach.
+
+4. Once the image is built, start the development container with the same robot, e.g. `./run fr3`. Without an argument, both scripts use the Panda:
 ```
 ./run
 ```
+The two containers can run at the same time, each with its own build of the workspace. They use different ROS domains, so that a command never reaches the wrong robot.
+
 Default config allows for communication in the network, gpu access, display forwarding for GUI applications, hardware devices, etc. By default the script opens a bash shell inside the container as a developer user (password can be modified in `tools/entrypoint.sh`) in ros2 workspace under ~/multipanda_ws. The developer user gets the UID and GID of your host user when the container starts, so files created in the mounted repository belong to you.
 
 5. Build ROS2 packages with:
@@ -82,12 +96,14 @@ colcon build --cmake-args -DCMAKE_BUILD_TYPE=Release
 source ~/multipanda_ws/install/setup.bash && \
 ros2 launch franka_bringup franka.launch.py robot_ip:=none use_fake_hardware:=true use_rviz:=true
 ```
-* This should open up RViz with one Franka Panda arm on mock hardware, no robot needed
+* This should open up RViz with one arm on mock hardware, no robot needed
 * To start the MuJoCo simulation, run `ros2 launch franka_bringup franka_sim.launch.py unpause:=true`. Without `unpause:=true`, it starts paused; press space in the MuJoCo window to run it.
+    * It simulates the robot of the docker image. To choose the robot yourself, add `robot_type:=panda` or `robot_type:=fr3`; both work in both images.
 * To open the docker container in additional terminal, use *docker exec* command:
     ```
     docker exec -it --user developer multipanda-jazzy-$(id -un) bash
     ```
+    or run `./run` again with the same robot.
 7. (OPTIONAL) Check that the connection to the robot, RT kernel and screen are all working fine (make sure that FCI feature is activated). 
     - You can check if docker is properly linked to your screen by running:
         - `ros2 run rviz2 rviz2`
@@ -102,7 +118,9 @@ git submodule sync && git submodule update --init
 docker rm -f multipanda-jazzy-$(id -un)
 ./run
 ```
-`./run` restarts an existing container with its old image, so the container has to be removed once. Stop the robot first. This also deletes everything stored only inside the container, such as the `build`, `install` and `log` folders, so build the workspace again afterwards. The repository itself is mounted from the host and stays.
+For the FR3, use `./tools/setup_env fr3`, `multipanda-jazzy-fr3-$(id -un)` and `./run fr3` instead.
+
+`./run` restarts an existing container with its old image, and tells you if a newer one exists. To use the new image, the container has to be removed once. Stop the robot first. This also deletes everything stored only inside the container, such as the `build`, `install` and `log` folders, so build the workspace again afterwards. The repository itself is mounted from the host and stays.
 
 ## Tests
 `franka_tests` starts all launch files of the real robot on mock hardware. It also runs the real driver and all controllers, connected to a fake robot, and the MuJoCo simulations with their controllers. After building, run:

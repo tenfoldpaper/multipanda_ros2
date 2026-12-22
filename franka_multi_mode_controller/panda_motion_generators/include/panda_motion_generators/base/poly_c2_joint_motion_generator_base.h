@@ -50,7 +50,9 @@ class PolyC2JointMotionGeneratorBase :
     end_times.push_back(getTime(via_poses, v_scale, 0));
     for (int i=0;i<via_poses.size();++i) {
       VectorSd v_end = getEndVel(end_times, via_poses, v_scale, i);
-      Matrix6d A = CoeffMatrix(end_times[i]);
+      // The time starts at zero in every section
+      const double duration = i==0 ? end_times[0] : end_times[i]-end_times[i-1];
+      Matrix6d A = CoeffMatrix(duration);
       MatrixS6d coeffs;
       for (int j=0;j<size;++j) {
         Vector6d b;
@@ -64,7 +66,19 @@ class PolyC2JointMotionGeneratorBase :
       }
       motion_coeffs_.push_back(coeffs);
       v_start = v_end;
+      for (double t=0; t<duration; t+=this->T) {
+        if (!checkTrajectoryPoint(stepImpl(i, t))) {
+          return false;
+        }
+      }
     }
+    return true;
+  }
+  /**
+   * Checks a point of the generated trajectory. If it returns false, the trajectory is rejected.
+   * Should set error_ in this case.
+  */
+  virtual bool checkTrajectoryPoint(const JointGoal<size>& /*goal*/) {
     return true;
   }
   VectorSd getEndVel(std::vector<double>& end_times,

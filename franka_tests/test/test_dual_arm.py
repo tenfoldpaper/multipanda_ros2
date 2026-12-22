@@ -9,11 +9,11 @@ CONFIG = 'dual_controllers.yaml'
 ARMS = {'left': 1, 'right': 2}
 
 
-@pytest.fixture(scope='module')
-def robot(tmp_path_factory):
+@pytest.fixture(scope='module', params=['panda', 'fr3'])
+def robot(request, tmp_path_factory):
     with RobotSoftware(tmp_path_factory.mktemp('dual_arm')) as software:
         software.start_with_fake_robot(
-            'dual_panda_arm.urdf.xacro',
+            f'dual_{request.param}_arm.urdf.xacro',
             ['robot_ip_1:=1', 'robot_ip_2:=2', 'arm_id_1:=left', 'arm_id_2:=right',
              'hand_1:=true', 'hand_2:=true'],
             CONFIG, ['controller_manager', 'ros2_control_node'])

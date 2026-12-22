@@ -18,7 +18,7 @@ from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument
 from launch.conditions import IfCondition, UnlessCondition
-from launch.substitutions import LaunchConfiguration
+from launch.substitutions import EnvironmentVariable, LaunchConfiguration
 from launch_ros.actions import Node
 
 
@@ -49,9 +49,9 @@ def generate_launch_description():
             description='Publish fake gripper joint states without connecting to a real gripper'),
         DeclareLaunchArgument(
             arm_parameter_name,
-            default_value='panda',
+            default_value=EnvironmentVariable('FRANKA_ROBOT_TYPE', default_value='panda'),
             description='Name of the arm in the URDF file. This is used to generate the joint '
-                        'names of the gripper.'),
+                        'names of the gripper. Defaults to the robot of the docker image.'),
         DeclareLaunchArgument(
             joint_names_parameter_name,
             default_value=arm_default_argument,

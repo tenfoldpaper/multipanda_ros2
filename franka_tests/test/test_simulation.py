@@ -18,20 +18,25 @@ from simulation_test import (call_action, JSB, SERVER_ARGS, START_POSITIONS,
 from std_srvs.srv import Empty
 from test_launch_files import PROBLEMS
 
-# launch file: (config file, controllers started by the launch file, names of the arms)
+SINGLE = ('franka_sim.launch.py', [JSB, 'cartesian_impedance_controller'])
+DUAL = ('dual_franka_sim.launch.py', [JSB])
+# robot type, launch file, controllers started by the launch file, config file, names of the arms
 SIMULATIONS = {
-    'franka_sim.launch.py': (
-        'single_sim_controllers.yaml', [JSB, 'cartesian_impedance_controller'], ['panda']),
-    'dual_franka_sim.launch.py': ('dual_sim_controllers.yaml', [JSB], ['mj_left', 'mj_right']),
+    'panda': ('panda', *SINGLE, 'single_sim_controllers.yaml', ['panda']),
+    'fr3': ('fr3', *SINGLE, 'fr3_single_sim_controllers.yaml', ['fr3']),
+    'dual_panda': ('panda', *DUAL, 'dual_sim_controllers.yaml', ['mj_left', 'mj_right']),
+    'dual_fr3': ('fr3', *DUAL, 'dual_sim_controllers.yaml', ['mj_left', 'mj_right']),
 }
 
 
-def simulation(launch_file, directory):
-    config, controllers, arms = SIMULATIONS[launch_file]
+def simulation(name, directory):
+    robot_type, launch_file, controllers, config, arms = SIMULATIONS[name]
     robot = RobotSoftware(directory, joint_state_topic='/joint_states')
+    robot.name = name
     robot.config = config_path(config, 'sim')
     robot.arms = arms
-    robot.start('ros2', 'launch', 'franka_bringup', launch_file, *SERVER_ARGS)
+    robot.start('ros2', 'launch', 'franka_bringup', launch_file,
+                f'robot_type:={robot_type}', *SERVER_ARGS)
     return robot, controllers
 
 
@@ -90,7 +95,7 @@ def test_state(robot):
 
 
 def test_jacobian(robot):
-    """Compare with the known geometry of the Panda, also for arms with a rotated base."""
+    """Compare with the known geometry of the arm, also for arms with a rotated base."""
     for broadcaster, _ in broadcasters(robot, 'model'):
         robot.spawn(broadcaster)
         jacobian = robot.receive(FrankaModel, f'/{broadcaster}/robot_model').ee_zero_jacobian
@@ -116,12 +121,12 @@ def test_gripper(robot):
                     [width / 2] * 2, abs=1e-3), 3, f'the fingers do not reach {width}')
 
 
-@pytest.mark.parametrize('launch_file, controller', [
-    (launch_file, controller) for launch_file, (config, _, _) in SIMULATIONS.items()
+@pytest.mark.parametrize('name, controller', [
+    (name, controller) for name, (_, _, _, config, _) in SIMULATIONS.items()
     for controller in controllers_in(config, directory='sim')])
-def test_controller(robot, launch_file, controller):
-    if SIMULATIONS[launch_file][2] != robot.arms:
-        pytest.skip('belongs to the other simulation')
+def test_controller(robot, name, controller):
+    if name != robot.name:
+        pytest.skip('belongs to another simulation')
     check_controller(robot, controller, robot.arms, 1.5)
 
 

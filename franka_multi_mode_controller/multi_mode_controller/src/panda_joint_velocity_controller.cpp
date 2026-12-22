@@ -3,7 +3,7 @@
 #include <cmath>
 
 #include <multi_mode_controller/utils/controller_factory.h>
-#include <multi_mode_controller/utils/panda_limits.h>
+#include <multi_mode_controller/utils/robot_limits.h>
 
 using namespace panda_controllers;
 using Vector7d = Eigen::Matrix<double, 7, 1>;
@@ -17,20 +17,28 @@ using Controller = PandaJointVelocityController;
 static auto registration = ControllerFactory::registerClass<Controller>(
     "panda_joint_velocity_controller");
 
+bool Controller::initImpl(const std::vector<RobotData*>& /*robot_data*/,
+                          rclcpp_lifecycle::LifecycleNode::SharedPtr& node, std::string /*name*/,
+                          std::string resource) {
+  RCLCPP_INFO(node->get_logger(), "panda_joint_velocity_controller: Using the limits of the robot "
+              "type %s for %s.", robot_limits::current().robot_type.c_str(), resource.c_str());
+  return true;
+}
+
 bool Controller::desiredPoseCallbackImpl(Pose& p_d,
                                          const Pose& p,
                                          const GoalMsg& msg) {
-  // Assuming 1kHz
-  for (int i=0;i<7;++i) {
-    if (std::abs(msg.qd.data()[i]) > panda_limits::qD_max[i]) {
-      RCLCPP_WARN_THROTTLE(this->node_->get_logger(),
-          *this->node_->get_clock(), 1000,
-          "panda_joint_velocity_controller: Discarding velocity that exceeds "
-          "robot limits in joint %i (%f rad/s allowed: %f)", i+1, msg.qd.data()[i],
-          panda_limits::qD_max[i]);
-      return false;
-    }
+  const auto& limits = robot_limits::current();
+  const int i = limits.findTooFastJoint(p.q, Vector7d(msg.qd.data()));
+  if (i >= 0) {
+    RCLCPP_WARN_THROTTLE(this->node_->get_logger(),
+        *this->node_->get_clock(), 1000,
+        "panda_joint_velocity_controller: Discarding velocity that exceeds "
+        "robot limits in joint %i (%f rad/s allowed at the current position: %f)", i+1,
+        msg.qd.data()[i], limits.maxSpeed(i, p.q[i], msg.qd.data()[i] > 0));
+    return false;
   }
+  // Assuming 1kHz
   p_d.q = getDesiredPose().q + 0.001 * Vector7d(msg.qd.data());
   p_d.qD = Vector7d(msg.qd.data());
   for (int i=0;i<7;++i) {

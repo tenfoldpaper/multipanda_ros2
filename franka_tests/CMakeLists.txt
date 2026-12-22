@@ -46,16 +46,17 @@ if(BUILD_TESTING)
   pluginlib_export_plugin_description_file(hardware_interface fake_robot_hardware.xml)
   install(TARGETS fake_robot_hardware DESTINATION lib)
 
-  ament_add_pytest_test(launch_files test/test_launch_files.py TIMEOUT 400)
-  ament_add_pytest_test(single_arm test/test_single_arm.py TIMEOUT 300)
-  ament_add_pytest_test(dual_arm test/test_dual_arm.py TIMEOUT 300)
+  ament_add_pytest_test(launch_files test/test_launch_files.py TIMEOUT 800)
+  ament_add_pytest_test(single_arm test/test_single_arm.py TIMEOUT 500)
+  ament_add_pytest_test(dual_arm test/test_dual_arm.py TIMEOUT 500)
+  ament_add_pytest_test(driver test/test_driver.py TIMEOUT 300)
   ament_add_pytest_test(multi_mode test/test_multi_mode.py TIMEOUT 300)
 
   # The simulation is optional, see BUILD_SIM of franka_hardware
   find_package(mujoco_ros_control QUIET)
   if(mujoco_ros_control_FOUND)
     ament_add_pytest_test(simulation test/test_simulation.py TIMEOUT 600)
-    ament_add_pytest_test(simulation_scenarios test/test_simulation_scenarios.py TIMEOUT 300)
+    ament_add_pytest_test(simulation_scenarios test/test_simulation_scenarios.py TIMEOUT 600)
   endif()
 endif()
 

@@ -1,5 +1,6 @@
 #include <chrono>
 #include <cinttypes>
+#include <cstdlib>
 #include <memory>
 
 #include "panda_motion_generator_msgs/action/joint_via_motion.hpp"
@@ -40,8 +41,12 @@ int main(int argc, char ** argv)
   auto joint_pose = panda_motion_generator_msgs::msg::JointPose();
 
   // Quick and dirty way of getting current joints
+  // The arm has the name of the robot type by default. Can be passed as argument.
+  const auto args = rclcpp::remove_ros_arguments(argc, argv);
+  const char* robot_type = std::getenv("FRANKA_ROBOT_TYPE");
+  const std::string arm_id = args.size() > 1 ? args[1] : robot_type != nullptr ? robot_type : "panda";
   rclcpp::Client<multi_mode_control_msgs::srv::GetRobotStates>::SharedPtr client =
-    jvm_node->create_client<multi_mode_control_msgs::srv::GetRobotStates>("/panda/get_robot_states");
+    jvm_node->create_client<multi_mode_control_msgs::srv::GetRobotStates>("/" + arm_id + "/get_robot_states");
   auto request = std::make_shared<multi_mode_control_msgs::srv::GetRobotStates::Request>();
   while (!client->wait_for_service(1s)) {
     if (!rclcpp::ok()) {

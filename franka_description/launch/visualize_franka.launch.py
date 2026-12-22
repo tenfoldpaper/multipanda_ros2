@@ -17,7 +17,8 @@ import os
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument
-from launch.substitutions import Command, FindExecutable, LaunchConfiguration
+from launch.substitutions import (Command, EnvironmentVariable, FindExecutable,
+                                  LaunchConfiguration)
 from launch_ros.actions import Node
 
 
@@ -25,15 +26,22 @@ def generate_launch_description():
     load_gripper_parameter_name = 'load_gripper'
     load_gripper = LaunchConfiguration(load_gripper_parameter_name)
 
-    franka_xacro_file = os.path.join(get_package_share_directory('franka_description'), 'robots', 'real',
-                                     'panda_arm.urdf.xacro')
+    robot_type = LaunchConfiguration('robot_type')
+
+    robots_dir = os.path.join(get_package_share_directory('franka_description'), 'robots', 'real')
+    franka_xacro_file = [robots_dir, '/', robot_type, '_arm.urdf.xacro']
     robot_description = Command(
-        [FindExecutable(name='xacro'), ' ', franka_xacro_file, ' hand:=', load_gripper])
+        [FindExecutable(name='xacro'), ' ', *franka_xacro_file, ' hand:=', load_gripper])
 
     rviz_file = os.path.join(get_package_share_directory('franka_description'), 'rviz',
                              'visualize_franka.rviz')
 
     return LaunchDescription([
+        DeclareLaunchArgument(
+            'robot_type',
+            default_value=EnvironmentVariable('FRANKA_ROBOT_TYPE', default_value='panda'),
+            choices=['panda', 'fr3'],
+            description='Which robot to show. Defaults to the robot of the docker image.'),
         DeclareLaunchArgument(
             load_gripper_parameter_name,
             default_value='true',
@@ -54,5 +62,5 @@ def generate_launch_description():
         Node(package='rviz2',
              executable='rviz2',
              name='rviz2',
-             arguments=['--display-config', rviz_file])
+             arguments=['--display-config', rviz_file, '--fixed-frame', [robot_type, '_link0']])
     ])

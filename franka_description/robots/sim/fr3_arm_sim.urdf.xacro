@@ -1,0 +1,6 @@
+<?xml version='1.0' encoding='utf-8'?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="fr3">
+  <!-- Simulated FR3, see franka_arm_sim.urdf.xacro for the arguments -->
+  <xacro:arg name="robot_type" default="fr3"/>
+  <xacro:include filename="franka_arm_sim.urdf.xacro"/>
+</robot>

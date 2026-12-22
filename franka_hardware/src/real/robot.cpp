@@ -19,6 +19,7 @@
 #include <cmath>
 #include <mutex>
 
+#include <pthread.h>
 #include <stdio.h>
 #include <iostream>
 #include <Eigen/Geometry>
@@ -39,6 +40,7 @@ constexpr double kBrakeAngularAcceleration = 4.0;  // [rad/s^2], Cartesian braki
 constexpr double kMinBrakeDuration = 0.05;  // [s]
 constexpr double kMaxBrakeDuration = 1.0;   // [s]
 constexpr double kFinishTimeout = 0.5;      // [s] after the braking ramp, finish anyway
+constexpr uint16_t kLastPandaVersion = 5;   // robot interface versions above are used by the FR3
 
 /// Duration of a cosine velocity ramp from v to zero whose peak acceleration is a_max.
 double brakeDuration(double v, double a_max) {
@@ -64,6 +66,43 @@ Eigen::Matrix3d rotationExp(const Eigen::Vector3d& rotation_vector) {
   }
   return Eigen::AngleAxisd(angle, rotation_vector / angle).toRotationMatrix();
 }
+
+/// What to do if libfranka does not match the robot, usually since the wrong container is used.
+std::string incompatibleVersionHint(const franka::IncompatibleVersionException& e) {
+  const bool is_panda = e.server_version <= kLastPandaVersion;
+  const bool built_for_panda = e.library_version <= kLastPandaVersion;
+  if(is_panda && !built_for_panda){
+    return "The robot is a Panda, but this software was built for the FR3. "
+           "Use the container for the Panda: ./run panda";
+  }
+  if(!is_panda && built_for_panda){
+    return "The robot is an FR3, but this software was built for the Panda. "
+           "Use the container for the FR3: ./run fr3";
+  }
+  return "The system version of the robot does not match this libfranka version. See the "
+         "compatibility table: https://frankarobotics.github.io/docs/compatibility.html";
+}
+
+/// Restores the scheduling of the current thread at the end of the scope.
+/// Since libfranka 0.18, connecting to the robot gives the calling thread the highest
+/// realtime priority, instead of the thread of the control loop. All threads that the controller
+/// manager starts afterwards would inherit it. The control loops below request it themselves.
+class SchedulingGuard {
+ public:
+  SchedulingGuard() { valid_ = pthread_getschedparam(pthread_self(), &policy_, &param_) == 0; }
+  ~SchedulingGuard() {
+    if(valid_){
+      pthread_setschedparam(pthread_self(), policy_, &param_);
+    }
+  }
+  SchedulingGuard(const SchedulingGuard&) = delete;
+  SchedulingGuard& operator=(const SchedulingGuard&) = delete;
+
+ private:
+  bool valid_;
+  int policy_;
+  sched_param param_;
+};
 }  // namespace
 
 Robot::Robot(const std::string& robot_ip, const rclcpp::Logger& logger) {
@@ -81,6 +120,7 @@ Robot::Robot(const std::string& robot_ip, const rclcpp::Logger& logger) {
         "You are not using a real-time kernel. Using a real-time kernel is strongly recommended!");
   }
   try{
+    const SchedulingGuard scheduling_guard;
     robot_ = std::make_unique<franka::Robot>(robot_ip, rt_config);
     setDefaultParams();
   }
@@ -93,6 +133,10 @@ Robot::Robot(const std::string& robot_ip, const rclcpp::Logger& logger) {
     RCLCPP_ERROR(logger, "Robot is in command error state! Please trigger automatic recovery first.");
     RCLCPP_ERROR(logger, "Error: %s\nType: %s", e.what(), typeid(e).name());
     setError(true);
+  }
+  catch(franka::IncompatibleVersionException& e){
+    RCLCPP_ERROR(logger, "%s\n%s", e.what(), incompatibleVersionHint(e).c_str());
+    throw;
   }
   catch(std::exception& e){
     RCLCPP_ERROR(logger, "Unrecoverable error.\nError:%s\nType: %s", e.what(), typeid(e).name());
@@ -203,6 +247,7 @@ void Robot::initializeTorqueControl() {
   logged_ = false;
   cycle_count_ = 0;
   const auto kTorqueControl = [this]() {
+    franka::setCurrentThreadToHighestSchedulerPriority(nullptr);
     try{
       robot_->control(
         [this](const franka::RobotState& state, const franka::Duration& /*period*/) {
@@ -260,6 +305,7 @@ void Robot::initializeJointPositionControl() {
   // Finishing a motion that is not at rest aborts with a discontinuity reflex. Instead, the
   // velocity is ramped smoothly to zero and the motion finished once the robot is at rest.
   const auto kJointPositionControl = [this]() {
+    franka::setCurrentThreadToHighestSchedulerPriority(nullptr);
     try{
 
     robot_->control(
@@ -355,6 +401,7 @@ void Robot::initializeJointVelocityControl() {
   // Finishing a motion that is not at rest, or stepping the command to zero, aborts with a
   // discontinuity reflex. Instead, the velocity is ramped smoothly to zero before finishing.
   const auto kJointVelocityControl = [this]() {
+    franka::setCurrentThreadToHighestSchedulerPriority(nullptr);
     try{
       robot_->control(
           [this, braking = false, t_brake = 0.0, brake_duration = 0.0,
@@ -387,7 +434,9 @@ void Robot::initializeJointVelocityControl() {
             out.motion_finished = t_brake >= brake_duration &&
                                   (at_rest || t_brake >= brake_duration + kFinishTimeout);
             return out;
-          });
+          },
+          // Rate limiting has to be passed explicitly, it is off by default since libfranka 0.10
+          franka::ControllerMode::kJointImpedance, true, franka::kDefaultCutoffFrequency);
       }
     catch(franka::ControlException& e){
       std::cout <<  e.what() << std::endl;
@@ -413,6 +462,7 @@ void Robot::initializeCartesianVelocityControl() {
   // As for joint velocities: ramp the twist smoothly to zero before finishing, since finishing a
   // motion that is not at rest, or stepping the command to zero, aborts with a discontinuity reflex.
   const auto kCartesianVelocityControl = [this]() {
+    franka::setCurrentThreadToHighestSchedulerPriority(nullptr);
     try{
       robot_->control(
           [this, braking = false, t_brake = 0.0, brake_duration = 0.0,
@@ -448,7 +498,9 @@ void Robot::initializeCartesianVelocityControl() {
             out.motion_finished = t_brake >= brake_duration &&
                                   (at_rest || t_brake >= brake_duration + kFinishTimeout);
             return out;
-          });
+          },
+          // Rate limiting has to be passed explicitly, it is off by default since libfranka 0.10
+          franka::ControllerMode::kJointImpedance, true, franka::kDefaultCutoffFrequency);
       }
     catch(franka::ControlException& e){
       std::cout <<  e.what() << std::endl;
@@ -478,6 +530,7 @@ void Robot::initializeCartesianPositionControl() {
   // O_T_EE_c by the commanded twist, pull it weakly towards the commanded pose, and brake the
   // twist to zero before finishing.
   const auto kCartesianPositionControl = [this]() {
+    franka::setCurrentThreadToHighestSchedulerPriority(nullptr);
     try{
       robot_->control(
           [this, last_count = uint64_t{0}, stalled_ticks = uint64_t{0}, stall_scale = 1.0,

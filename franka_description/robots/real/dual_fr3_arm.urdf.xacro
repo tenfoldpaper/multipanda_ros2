@@ -1,0 +1,6 @@
+<?xml version='1.0' encoding='utf-8'?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="dual_fr3">
+  <!-- Two real FR3 arms, see dual_franka_arm.urdf.xacro for the arguments -->
+  <xacro:arg name="robot_type" default="fr3"/>
+  <xacro:include filename="dual_franka_arm.urdf.xacro"/>
+</robot>

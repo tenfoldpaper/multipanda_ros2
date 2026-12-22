@@ -3,13 +3,12 @@
 #include <rclcpp/rclcpp.hpp>
 #include <sensor_msgs/msg/joint_state.hpp>
 #include <chrono>
-#include <multi_mode_controller/utils/panda_limits.h>
+#include <multi_mode_controller/utils/robot_limits.h>
 #include <multi_mode_control_msgs/srv/get_robot_states.hpp>
 #include <multi_mode_control_msgs/srv/set_controllers.hpp>
 
 using namespace panda_motion_generators;
 using namespace std::chrono_literals;
-namespace PL = panda_limits;
 using multi_mode_control_msgs::msg::Controller;
 using JointGoalMsg = multi_mode_control_msgs::msg::JointGoal;
 using multi_mode_control_msgs::srv::GetRobotStates;
@@ -27,12 +26,29 @@ PandaPolyC2JointMotionGenerator::PandaPolyC2JointMotionGenerator(
                                                 robot_state_srv_name, 
                                                 controller_name, 
                                                 desired_pose_name, 
-                                                PL::q_min,
-                                                PL::q_max, 
-                                                PL::qD_max, 
-                                                PL::qDD_max) {  
+                                                robot_limits::current().q_min,
+                                                robot_limits::current().q_max, 
+                                                robot_limits::current().qD_max, 
+                                                robot_limits::current().qDD_max) {  
   controllet_name_ = controllet_name;
+  RCLCPP_INFO(this->node_->get_logger(), "Using the limits of the robot type %s",
+              robot_limits::current().robot_type.c_str());
 };
+
+bool PandaPolyC2JointMotionGenerator::checkTrajectoryPoint(const JointGoal<7>& goal) {
+  const auto& limits = robot_limits::current();
+  const int i = limits.findTooFastJoint(goal.q, goal.qD);
+  if (i < 0) {
+    return true;
+  }
+  this->error_ = "Joint " + std::to_string(i+1) + " would move with " +
+      std::to_string(goal.qD[i]) + " rad/s at " + std::to_string(goal.q[i]) +
+      " rad, but the robot only allows " +
+      std::to_string(limits.maxSpeed(i, goal.q[i], goal.qD[i] > 0)) +
+      " rad/s there. Use a smaller v_scale.";
+  return false;
+}
+
 JointGoalMsg PandaPolyC2JointMotionGenerator::convertToMsg(
     const JointGoal<7>& goal) {
   JointGoalMsg g;

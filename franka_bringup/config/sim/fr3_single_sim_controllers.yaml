@@ -1,0 +1,96 @@
+# Controllers of the simulated FR3. The "panda_..." controllers of multi_mode_controller work with
+# both robots.
+mujoco_server:
+  ros__parameters:
+    MujocoPlugins:
+      names:
+        - mujoco_ros_control
+      mujoco_ros_control:
+        type: franka_hardware/FrankaMjControlPlugin
+
+# Every plugin has its own node, which reads its parameters from here.
+/mujoco_server/mujoco_ros_control:
+  ros__parameters:
+    namespace: ""
+    robot_description_node: "robot_state_publisher"
+    robot_description: "robot_description"
+
+controller_manager:
+    ros__parameters:
+      update_rate: 1000
+      joint_state_broadcaster:
+        type: joint_state_broadcaster/JointStateBroadcaster
+      franka_robot_state_broadcaster:
+        type: franka_robot_state_broadcaster/FrankaRobotStateBroadcaster
+      franka_robot_model_broadcaster:
+        type: franka_robot_state_broadcaster/FrankaRobotModelBroadcaster
+      joint_impedance_example_controller:
+        type: franka_example_controllers/JointImpedanceExampleController
+      cartesian_impedance_example_controller:
+        type: franka_example_controllers/CartesianImpedanceExampleController
+      multi_mode_controller:
+        type: multi_mode_controller/MultiModeController
+      joint_impedance_controller:
+        type: franka_controllers/JointImpedanceController
+      cartesian_impedance_controller:
+        type: franka_controllers/CartesianImpedanceController     
+
+franka_robot_state_broadcaster:
+  ros__parameters:
+    arm_id: fr3
+    frequency: 60
+    
+franka_robot_model_broadcaster:
+  ros__parameters:
+    arm_id: fr3
+    frequency: 60
+
+joint_impedance_example_controller:
+  ros__parameters:
+    arm_id: fr3
+    k_gains:
+      - 24.0
+      - 24.0
+      - 24.0
+      - 24.0
+      - 10.0
+      - 6.0
+      - 2.0
+    d_gains:
+      - 2.0
+      - 2.0
+      - 2.0
+      - 1.0
+      - 1.0
+      - 1.0
+      - 0.5
+
+cartesian_impedance_example_controller:
+  ros__parameters:
+    arm_id: fr3
+
+joint_impedance_controller:
+  ros__parameters:
+    arm_id: fr3
+    k_gains: [20.0, 20.0, 20.0, 20.0, 20.0, 20.0, 20.0]
+    d_gains: [20.0, 20.0, 20.0, 20.0, 20.0, 20.0, 20.0]
+
+cartesian_impedance_controller:
+  ros__parameters:
+    arm_id: fr3
+    pos_stiff: 10.0
+    rot_stiff: 10.0
+  
+multi_mode_controller:
+  ros__parameters:
+    arm_count: 1
+    arm_1:
+      arm_id: fr3
+    controllers: ["panda_joint_impedance_controller", "panda_cartesian_impedance_controller"]
+    resources:
+        panda_joint_impedance_controller: ["fr3"]
+        panda_cartesian_impedance_controller: ["fr3"]
+    start_controllers:
+        names: ["panda_joint_impedance_controller"]
+        resources:
+            panda_joint_impedance_controller: ["fr3"]

@@ -4,14 +4,16 @@
 # The image contains no user-specific data. The "developer" user is created by
 # entrypoint.sh when the container starts, with the UID/GID of the host user, so the same
 # image works for everyone.
+#
+# There is one image per robot, since no libfranka version supports both the Panda and the FR3:
+#   ./tools/setup_env panda    libfranka 0.9.2
+#   ./tools/setup_env fr3      libfranka 0.20.5
 # =======================================================================================
 FROM ros:jazzy
 
 ENV DEBIAN_FRONTEND=noninteractive
 ENV PIP_DISABLE_PIP_VERSION_CHECK=1
 
-# libfranka 0.9.2 is the last release that supports the Panda (FER)
-ARG LIBFRANKA_VERSION=0.9.2
 ARG MUJOCO_VERSION=4.2.0
 
 # *********************************************************
@@ -31,25 +33,7 @@ RUN (userdel -r ubuntu 2>/dev/null || true) && \
     && rm -rf /var/lib/apt/lists/*
 
 # NumPy stays below 2, because the ROS 2 Jazzy Python packages are built against 1.26
-RUN python3 -m pip install --break-system-packages "numpy<2" panda-python
-
-# *********************************************************
-# Source Builds
-# *********************************************************
-# libfranka (installed to /opt/libfranka)
-# <cstdint> is included explicitly, because 0.9.2 relies on older GCC versions doing so.
-RUN git clone --branch ${LIBFRANKA_VERSION} --depth 1 --recurse-submodules --shallow-submodules \
-        https://github.com/frankarobotics/libfranka.git /tmp/libfranka && \
-    cmake -S /tmp/libfranka -B /tmp/libfranka/build -G Ninja \
-        -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=OFF \
-        -DCMAKE_CXX_FLAGS="-include cstdint" \
-        -DCMAKE_INSTALL_PREFIX=/opt/libfranka && \
-    cmake --build /tmp/libfranka/build && \
-    cmake --install /tmp/libfranka/build && \
-    rm -rf /tmp/libfranka && \
-    echo /opt/libfranka/lib > /etc/ld.so.conf.d/libfranka.conf && ldconfig
-
-ENV CMAKE_PREFIX_PATH=/opt/libfranka
+RUN python3 -m pip install --break-system-packages "numpy<2"
 
 # *********************************************************
 # ROS 2 and Special Repositories
@@ -123,6 +107,47 @@ RUN MUJOCO_FILE=mujoco-${MUJOCO_VERSION}-linux-$(uname -m).tar.gz && \
     echo /opt/mujoco/lib > /etc/ld.so.conf.d/mujoco.conf && ldconfig
 
 ENV MUJOCO_DIR=/opt/mujoco
+
+# *********************************************************
+# Robot: libfranka (installed to /opt/libfranka)
+# *********************************************************
+# Everything above is shared by the images of both robots.
+ARG ROBOT_TYPE=panda
+# Empty: the default version of the robot, see below
+ARG LIBFRANKA_VERSION=
+
+# panda: 0.9.2 is the last release that supports the Panda (FER). <cstdint> is included explicitly,
+#        because it relies on older GCC versions doing so. panda-python also contains 0.9.2.
+# fr3:   0.20.5 supports robot system version 5.9.0 and newer. It calculates the robot model with
+#        pinocchio.
+RUN set -e; \
+    case "${ROBOT_TYPE}" in \
+        panda) \
+            VERSION=${LIBFRANKA_VERSION:-0.9.2}; \
+            CXX_FLAGS="-include cstdint"; \
+            python3 -m pip install --break-system-packages "numpy<2" panda-python ;; \
+        fr3) \
+            VERSION=${LIBFRANKA_VERSION:-0.20.5}; \
+            CXX_FLAGS=""; \
+            apt-get update; \
+            apt-get install -y ros-jazzy-pinocchio libtinyxml2-dev libconsole-bridge-dev libfmt-dev; \
+            rm -rf /var/lib/apt/lists/* ;; \
+        *) echo "Unknown ROBOT_TYPE '${ROBOT_TYPE}', use panda or fr3"; exit 1 ;; \
+    esac; \
+    . /opt/ros/jazzy/setup.sh; \
+    git clone --branch ${VERSION} --depth 1 --recurse-submodules --shallow-submodules \
+        https://github.com/frankarobotics/libfranka.git /tmp/libfranka; \
+    cmake -S /tmp/libfranka -B /tmp/libfranka/build -G Ninja \
+        -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=OFF -DBUILD_EXAMPLES=ON \
+        -DCMAKE_CXX_FLAGS="${CXX_FLAGS}" \
+        -DCMAKE_INSTALL_PREFIX=/opt/libfranka; \
+    cmake --build /tmp/libfranka/build; \
+    cmake --install /tmp/libfranka/build; \
+    rm -rf /tmp/libfranka; \
+    echo /opt/libfranka/lib > /etc/ld.so.conf.d/libfranka.conf; ldconfig
+
+ENV CMAKE_PREFIX_PATH=/opt/libfranka
+ENV FRANKA_ROBOT_TYPE=${ROBOT_TYPE}
 
 # *********************************************************
 # Environment Config

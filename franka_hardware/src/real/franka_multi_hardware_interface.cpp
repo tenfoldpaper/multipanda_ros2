@@ -378,16 +378,16 @@ hardware_interface::return_type FrankaMultiHardwareInterface::prepare_command_mo
 
     // query what is the requested stop interface's arm
     for(auto& stop : stop_interfaces){
-      if(stop.find(arm.first) != std::string::npos){
+      if(is_interface_of_arm(stop, arm.first)){
         arm_stop_interfaces.push_back(stop);
       }
     }
     int stop_type = check_command_mode_type(arm_stop_interfaces);
     if(stop_type > 0){
       // If stop_type is not empty, i.e. 1 or 2
-      is_effort = all_of_element_has_string(stop_interfaces, "effort");
-      is_position = all_of_element_has_string(stop_interfaces, "position");
-      is_velocity = all_of_element_has_string(stop_interfaces, "velocity");
+      is_effort = all_of_element_has_string(arm_stop_interfaces, "effort");
+      is_position = all_of_element_has_string(arm_stop_interfaces, "position");
+      is_velocity = all_of_element_has_string(arm_stop_interfaces, "velocity");
       is_duplicate = (is_effort && is_position) || (is_effort && is_velocity) || (is_velocity && is_position);
       if(!(is_effort || is_position || is_velocity)){
         RCLCPP_ERROR(this->getLogger(), "Requested stop interface is not a supported type!\n" \
@@ -432,14 +432,14 @@ hardware_interface::return_type FrankaMultiHardwareInterface::prepare_command_mo
 
       case 2:
         if(is_position){
-          if(stop_interfaces.size() != 16U){
-            RCLCPP_ERROR(this->getLogger(), "Requested Cartesian position stop interface's size is not %d (got %ld)", 16, stop_interfaces.size());
+          if(arm_stop_interfaces.size() != 16U){
+            RCLCPP_ERROR(this->getLogger(), "Requested Cartesian position stop interface's size is not %d (got %ld)", 16, arm_stop_interfaces.size());
             return hardware_interface::return_type::ERROR;
           }
           arms_to_brake.push_back(arm.first);
         }
         if(is_velocity){
-          if(stop_interfaces.size() != 6U){
+          if(arm_stop_interfaces.size() != 6U){
             RCLCPP_ERROR(this->getLogger(), "Requested Cartesian velocity stop interface's size is not %d (got %ld)", 6, arm_stop_interfaces.size());
             return hardware_interface::return_type::ERROR;
 
@@ -465,7 +465,7 @@ hardware_interface::return_type FrankaMultiHardwareInterface::prepare_command_mo
 
     // query what is the requested stop interface's arm
     for(auto& start : start_interfaces){
-      if(start.find(arm.first) != std::string::npos){
+      if(is_interface_of_arm(start, arm.first)){
         arm_start_interfaces.push_back(start);
       }
     }
@@ -475,9 +475,9 @@ hardware_interface::return_type FrankaMultiHardwareInterface::prepare_command_mo
     // ////////////////////////////////////////////////////////////////
     if(start_type > 0){
       // If start_type is not empty, i.e. 1 or 2
-      is_effort = all_of_element_has_string(start_interfaces, "effort");
-      is_position = all_of_element_has_string(start_interfaces, "position");
-      is_velocity = all_of_element_has_string(start_interfaces, "velocity");
+      is_effort = all_of_element_has_string(arm_start_interfaces, "effort");
+      is_position = all_of_element_has_string(arm_start_interfaces, "position");
+      is_velocity = all_of_element_has_string(arm_start_interfaces, "velocity");
       is_duplicate = (is_effort && is_position) || (is_effort && is_velocity) || (is_velocity && is_position);
       if(!(is_effort || is_position || is_velocity)){
         RCLCPP_ERROR(this->getLogger(), "Requested start interface is not a supported type!\n" \

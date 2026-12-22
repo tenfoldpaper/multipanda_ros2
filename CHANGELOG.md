@@ -17,6 +17,20 @@
 * MoveIt loads the kinematics solvers, so pose goals work.
 * `franka_robot_state_broadcaster` also publishes poses, wrenches, twists and joint states with standard ROS message types.
 * The real robot driver offers the estimated external wrench as a `ros2_control` force/torque sensor, `<arm_id>_force_torque_sensor`.
+* Added a docker image for the FR3 with `libfranka` 0.20.5: `./tools/setup_env fr3` and `./run fr3`. The Panda stays the default.
+* Added the description and simulation of the FR3: `franka_sim.launch.py`, `dual_franka_sim.launch.py` and `visualize_franka.launch.py` have the argument `robot_type` (`panda` or `fr3`), which defaults to the robot of the docker image. The arm is called `fr3` in the single-arm simulation.
+* Added the FR3 to the launch files of the real robot and MoveIt, with the same argument `robot_type`. The multi-mode controller and the motion generators use the limits of the robot in use, including the lower velocities that the FR3 allows close to its joint limits.
+* Fixed `panda_poly_c2_joint_motion_generator` with more than one via pose: the motion stopped before the last pose, and with three or more via poses the desired position jumped. This also affects Humble.
+* The motion generators print an error and stop if arguments are missing.
+* `dual_moveit.launch.py`: the grippers are called `<arm_id>_gripper` and move the fingers of their arm. Before, both were called `panda_gripper`. Fixed their names in `dual_panda_controllers.yaml` as well.
+* Fixed the names of the fingers in `sim_dual_panda_joint_limits.yaml`.
+* `franka_gripper_node.yaml` applies to grippers with any name.
+* `panda_arm.xacro` uses the new `franka_arm.xacro`, which is shared by both robots. The resulting description of the Panda did not change.
+* The driver says which container to use if the connected robot does not match `libfranka`.
+* The driver limits the rate of joint and Cartesian velocity commands itself. In `libfranka` this is off by default since 0.10.
+* The driver requests the realtime priority of its control loops itself. `libfranka` no longer does this since 0.18.
+* Fixed the driver mixing up arms if the name of one is part of the name of the other, e.g. `fr3` and `fr3_left`: starting or stopping one arm also switched the other one. The same applies to `dual_joint_impedance_example_controller` and `dual_joint_velocity_example_controller`.
+* Fixed the driver rejecting to switch several arms at once if they use different command types, or if both stop a Cartesian controller. This also affects Humble.
 * Added `franka_tests`, which tests the launch files, driver, controllers and simulations without a robot.
 
 ## Added 04.02.26
