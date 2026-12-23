@@ -1,0 +1,26 @@
+--- a/franka_hardware/include/franka_hardware/sim/robot_sim.hpp
++++ b/franka_hardware/include/franka_hardware/sim/robot_sim.hpp
+@@ -16,7 +16,7 @@
+ public:
+     RobotSim() = delete;
+     RobotSim(std::string& robot_name, bool has_gripper) : robot_name_(robot_name), has_gripper_(has_gripper) {}
+-    ~RobotSim();
++    ~RobotSim() = default;  // declared but never defined
+     franka_hardware::ModelSim* getModel();
+     bool populateIndices();
+     franka::RobotState populateFrankaState();
+--- a/mujoco_ros_pkgs/mujoco_ros2_control/src/mujoco_ros2_control.cpp
++++ b/mujoco_ros_pkgs/mujoco_ros2_control/src/mujoco_ros2_control.cpp
+@@ -72,7 +72,11 @@
+ 	if (!this->dataPtr_->controller_manager_) {
+ 		return;
+ 	}
+-	env_ptr_->RemoveNodeFromExecutor(this->dataPtr_->controller_manager_->get_node_base_interface());
++	// controller_manager already removes its node at shutdown; a second removal throws
++	auto node_base = this->dataPtr_->controller_manager_->get_node_base_interface();
++	if (node_base->get_associated_with_executor_atomic().load()) {
++		env_ptr_->RemoveNodeFromExecutor(node_base);
++	}
+ 	// this->dataPtr_->executor_->cancel();
+ 	// this->dataPtr_->thread_executor_spin_.join();
+ }

@@ -1,0 +1,86 @@
+--- a/mujoco_ros_pkgs/mujoco_ros/src/main.cpp
++++ b/mujoco_ros_pkgs/mujoco_ros/src/main.cpp
+@@ -73,17 +73,6 @@
+ 
+ } // anonymous namespace
+ 
+-#if MJR_ROS_VERSION == ROS_2
+-static bool should_exit = false;
+-void async_spin(const rclcpp::executors::MultiThreadedExecutor::SharedPtr &executor)
+-{
+-	while (!should_exit) {
+-		executor->spin_some();
+-		std::this_thread::sleep_for(Seconds(0.01));
+-	}
+-}
+-#endif
+-
+ int main(int argc, char **argv)
+ {
+ #if MJR_ROS_VERSION == ROS_1
+@@ -142,37 +131,30 @@
+ 	env->StartPhysicsLoop();
+ 	env->StartEventLoop();
+ 
++#if MJR_ROS_VERSION == ROS_2
++	// Issue #10: spin with and without a viewer; start before the viewer, which waits for the model
++	std::thread executor_thread([&executor]() { executor->spin(); });
++#endif
++
+ #if RENDER_BACKEND == GLFW_BACKEND
+ 	if (!env->settings_.headless) {
+ 		MJR_INFO("Launching viewer");
+ 		auto viewer = std::make_unique<mujoco_ros::Viewer>(
+ 		    std::unique_ptr<mujoco_ros::PlatformUIAdapter>(env->gui_adapter_), env.get(), /* is_passive = */ false);
+-#if MJR_ROS_VERSION == ROS_1
+-		viewer->RenderLoop();
+-#else // MJR_ROS_VERSION == ROS_2
+-      // TODO: This is a workaround for running a blocking viewer and a blocking executor in ROS 2.
+-      // Running the render loop in a separate thread does not work. The otherway around does, but
+-      // I'm not sure this is ideal.
+-		std::thread executor_thread = std::thread(std::bind(&async_spin, std::ref(executor)));
+ 		viewer->RenderLoop();
+ 		MJR_INFO("Viewer terminated");
+-		MJR_DEBUG("Joining executor thread");
+-		should_exit = true;
+-		executor_thread.join();
+-		MJR_DEBUG("Joined executor thread");
+-#endif
+ 	}
+ #else
+ 	MJR_ERROR_COND(!env->settings_.headless, "GLFW backend not available. Cannot launch viewer");
+ #endif
+ 	MJR_INFO_COND(env->settings_.headless, "Running headless");
+ 
+-#if MJR_ROS_VERSION == ROS_2 && RENDER_BACKEND != GLFW_BACKEND
+-	executor->spin();
+-#endif
+-
+ 	env->WaitForPhysicsJoin();
+ 	env->WaitForEventsJoin();
++#if MJR_ROS_VERSION == ROS_2
++	executor->cancel();
++	executor_thread.join();
++#endif
+ 	env.reset();
+ 
+ 	MJR_INFO("MuJoCo ROS Simulation Server node is terminating");
+--- a/mujoco_ros_pkgs/mujoco_ros2_control/src/mujoco_ros2_control.cpp
++++ b/mujoco_ros_pkgs/mujoco_ros2_control/src/mujoco_ros2_control.cpp
+@@ -35,9 +35,13 @@
+ 
+ 		try {
+ 			auto f = parameters_client->get_parameters({ this->robot_description_ });
+-			executor_->spin_until_future_complete(f);
+-			std::vector<rclcpp::Parameter> values = f.get();
+-			urdf_string                           = values[0].as_string();
++			// Issue #10: the background executor answers, do not spin it a second time
++			if (f.wait_for(5s) == std::future_status::ready) {
++				std::vector<rclcpp::Parameter> values = f.get();
++				urdf_string                           = values[0].as_string();
++			} else {
++				RCLCPP_ERROR(node_->get_logger(), "Service 'robot_description' timed out.");
++			}
+ 		} catch (const std::exception &e) {
+ 			RCLCPP_ERROR(node_->get_logger(), "%s", e.what());
+ 		}
