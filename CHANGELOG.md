@@ -1,5 +1,12 @@
 # Changelog
 
+## Changed 23.12.26
+* ROS nodes in the container are only reachable from the same computer by default. Setups with several computers need `./run --network`, with their own `--domain-id`.
+* The driver of the real robot does not start without a real-time kernel, unless the environment variable `FRANKA_ALLOW_NON_REALTIME=1` is set. For the Panda, the kernel was not detected reliably before, because of a bug in `libfranka` 0.9.2.
+* The docker image builds with `Release` if no build type is given.
+* `./run` works without a display, e.g. via ssh, and uses the current display when it opens a shell in an existing container.
+* The installation guide clones the branch `jazzy`.
+
 ## Changed 22.12.26
 * Ported the packages to ROS2 Jazzy (Ubuntu 24.04).
 * The simulation uses the upstream `mujoco_ros_pkgs` 2.2.0 instead of the fork, and MuJoCo 4.2.0 instead of 3.2.0. The docker image contains MuJoCo.

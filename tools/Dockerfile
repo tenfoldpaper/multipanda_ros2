@@ -148,6 +148,8 @@ RUN set -e; \
 
 ENV CMAKE_PREFIX_PATH=/opt/libfranka
 ENV FRANKA_ROBOT_TYPE=${ROBOT_TYPE}
+# Used by CMake if no build type is given, since unoptimized controllers may miss the 1 kHz cycle
+ENV CMAKE_BUILD_TYPE=Release
 
 # *********************************************************
 # Environment Config

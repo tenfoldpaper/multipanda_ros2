@@ -125,8 +125,33 @@ class OtherRobot:
             connection.recv(1)  # until the driver closes the connection
 
 
-def test_wrong_robot(tmp_path):
+def has_realtime_kernel():
+    try:
+        with open('/sys/kernel/realtime') as file:
+            return file.read().strip() == '1'
+    except FileNotFoundError:
+        return False
+
+
+@pytest.mark.skipif(has_realtime_kernel(), reason='needs a computer without a real-time kernel')
+def test_refuses_without_realtime_kernel(tmp_path, monkeypatch):
+    """Without a real-time kernel, the driver does not even connect, unless the user allows it."""
+    monkeypatch.delenv('FRANKA_ALLOW_NON_REALTIME', raising=False)
+    with RobotSoftware(tmp_path) as robot, socket.create_server(('127.0.0.1', 1337)) as server:
+        robot.start_driver('panda_arm.urdf.xacro', ['robot_ip:=127.0.0.1'],
+                           'single_controllers.yaml', ['controller_manager', 'ros2_control_node'])
+        robot.wait_until(lambda: 'Failed to initialize hardware' in robot.log(),
+                         20, 'the driver did not refuse to start')
+        assert 'FRANKA_ALLOW_NON_REALTIME=1' in robot.log()
+        server.settimeout(1)
+        with pytest.raises(socket.timeout):
+            server.accept()
+
+
+def test_wrong_robot(tmp_path, monkeypatch):
     """The driver of the real robot says which container is needed for the connected robot."""
+    # There is no robot, so this may run on any computer
+    monkeypatch.setenv('FRANKA_ALLOW_NON_REALTIME', '1')
     with RobotSoftware(tmp_path) as robot, OtherRobot() as other:
         robot.start_driver('panda_arm.urdf.xacro', ['robot_ip:=127.0.0.1'],
                            'single_controllers.yaml', ['controller_manager', 'ros2_control_node'])

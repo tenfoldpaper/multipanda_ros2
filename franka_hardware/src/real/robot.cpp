@@ -17,7 +17,9 @@
 #include <algorithm>
 #include <cassert>
 #include <cmath>
+#include <cstdlib>
 #include <mutex>
+#include <string>
 
 #include <pthread.h>
 #include <stdio.h>
@@ -25,6 +27,7 @@
 #include <Eigen/Geometry>
 #include <franka/control_tools.h>
 #include <rclcpp/logging.hpp>
+#include <realtime_tools/realtime_helpers.hpp>
 
 namespace franka_hardware {
 
@@ -83,6 +86,12 @@ std::string incompatibleVersionHint(const franka::IncompatibleVersionException& 
          "compatibility table: https://frankarobotics.github.io/docs/compatibility.html";
 }
 
+/// Whether the user explicitly accepts to control the robot without a real-time kernel.
+bool nonRealtimeAllowed() {
+  const char* value = std::getenv("FRANKA_ALLOW_NON_REALTIME");
+  return value != nullptr && std::string(value) == "1";
+}
+
 /// Restores the scheduling of the current thread at the end of the scope.
 /// Since libfranka 0.18, connecting to the robot gives the calling thread the highest
 /// realtime priority, instead of the thread of the control loop. All threads that the controller
@@ -113,11 +122,19 @@ Robot::Robot(const std::string& robot_ip, const rclcpp::Logger& logger) {
   tau_msmt_.reserve(max_count_);
   // measurement code
   
-  if (!franka::hasRealtimeKernel()) {
+  // Not franka::hasRealtimeKernel(): in libfranka 0.9.2, it returns an uninitialized value if the
+  // kernel is not a real-time kernel
+  if (!realtime_tools::has_realtime_kernel()) {
+    if (!nonRealtimeAllowed()) {
+      throw franka::RealtimeException(
+          "This computer does not run a real-time kernel, so the robot is not started. Without it, "
+          "control cycles can be missed, and the robot may stop abruptly. To start anyway, set the "
+          "environment variable FRANKA_ALLOW_NON_REALTIME=1.");
+    }
     rt_config = franka::RealtimeConfig::kIgnore;
-    RCLCPP_WARN(
-        logger,
-        "You are not using a real-time kernel. Using a real-time kernel is strongly recommended!");
+    RCLCPP_WARN(logger,
+                "You are not using a real-time kernel, which FRANKA_ALLOW_NON_REALTIME=1 allows. "
+                "Using a real-time kernel is strongly recommended!");
   }
   try{
     const SchedulingGuard scheduling_guard;

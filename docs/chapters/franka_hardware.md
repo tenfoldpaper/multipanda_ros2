@@ -17,6 +17,8 @@ The real robot interface `FrankaMultiHardwareInterface` implements a wrapper aro
 
 The driver is the same for the Panda and the FR3. Only the `libfranka` version differs, which is why each robot has its own docker image. If the robot and the image do not match, the driver stops with a message that names the right container.
 
+The driver also stops if the computer does not run a real-time kernel. Set the environment variable `FRANKA_ALLOW_NON_REALTIME=1` to start it anyway. `libfranka` then does not enforce real-time scheduling, so control cycles can be missed.
+
 Each `Robot` class additionally contains a `ModelFranka`, which provides a wrapper around the `franka::Model` class function calls offered by `libfranka`. This `ModelFranka` class is inherited from `ModelBase`, which provides a shared interface to enable controllers that require model data to be agnostic to whether the robot is real or simulated.
 
 The `FrankaMultiHardwareInterface` class, upon being started, goes through the following stages:

@@ -47,7 +47,7 @@ More thorough information is available in the documentation.
 ## Installation with One-Click Installer (Recommended)
 1. Clone the repository recursively to include **mujoco_ros_pkgs**:
 ```
-git clone --recursive https://github.com/tenfoldpaper/multipanda_ros2.git
+git clone --recursive -b jazzy https://github.com/tenfoldpaper/multipanda_ros2.git
 ```
 2. Then cd into the cloned repository:
 ```
@@ -73,7 +73,13 @@ The FR3 has only been tested in the simulation and with a fake robot so far. Whe
 ```
 ./run
 ```
-The two containers can run at the same time, each with its own build of the workspace. They use different ROS domains, so that a command never reaches the wrong robot.
+The two containers can run at the same time, each with its own build of the workspace. They use different ROS domains, so that a command for one robot does not reach the other one.
+
+ROS nodes on other computers cannot connect by default, so several people can work in the same network. If your setup needs more than one computer, allow it and choose a domain that nobody else in the network uses:
+```
+./run panda --network --domain-id 42
+```
+These options apply when the container is created. `./run` prints the settings in use.
 
 Default config allows for communication in the network, gpu access, display forwarding for GUI applications, hardware devices, etc. By default the script opens a bash shell inside the container as a developer user (password can be modified in `tools/entrypoint.sh`) in ros2 workspace under ~/multipanda_ws. The developer user gets the UID and GID of your host user when the container starts, so files created in the mounted repository belong to you.
 
@@ -81,6 +87,7 @@ Default config allows for communication in the network, gpu access, display forw
 ```
 colcon build --cmake-args -DCMAKE_BUILD_TYPE=Release
 ```
+* The docker image also uses `Release` if you do not give a build type. Do not control a real robot with a `Debug` build, since it may be too slow for the 1 kHz control loop.
 * To build only the packages for the real robot, without the simulation, run this instead:
     ```
     colcon build --packages-ignore-regex 'mujoco_ros.*' --cmake-args -DCMAKE_BUILD_TYPE=Release -DBUILD_SIM=OFF
@@ -98,6 +105,7 @@ ros2 launch franka_bringup franka.launch.py robot_ip:=none use_fake_hardware:=tr
 ```
 * This should open up RViz with one arm on mock hardware, no robot needed
 * To start the MuJoCo simulation, run `ros2 launch franka_bringup franka_sim.launch.py unpause:=true`. Without `unpause:=true`, it starts paused; press space in the MuJoCo window to run it.
+    * Without a display, e.g. via ssh, add `headless:=true no_render:=true`.
     * It simulates the robot of the docker image. To choose the robot yourself, add `robot_type:=panda` or `robot_type:=fr3`; both work in both images.
 * To open the docker container in additional terminal, use *docker exec* command:
     ```
@@ -109,6 +117,8 @@ ros2 launch franka_bringup franka.launch.py robot_ip:=none use_fake_hardware:=tr
         - `ros2 run rviz2 rviz2`
     - For RT kernel and robot connection, run
         - `/opt/libfranka/bin/communication_test <robot-ip>`
+    - The driver of the real robot does not start without a real-time kernel. If you accept that control cycles can be missed and the robot may stop abruptly, allow it for a single launch:
+        - `FRANKA_ALLOW_NON_REALTIME=1 ros2 launch franka_bringup franka.launch.py robot_ip:=<robot-ip>`
 
 ### Updating an existing installation
 The simulator submodule has moved to another repository and the docker image contains MuJoCo now, so both have to be updated:

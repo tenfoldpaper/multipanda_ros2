@@ -4,21 +4,48 @@ set -e
 # *********************************************************
 # One-click development environment start-up
 #   Developed by: Jon Skerlj
-#   Last update: 22.12.2026
+#   Last update: 23.12.2026
 #   Tested using Ubuntu 24.04
 # *********************************************************
 
 # ==============================================================================
 # 0. Robot
 # ==============================================================================
-# Usage: ./run [panda|fr3]   (default: panda)
 # Each robot has its own image and container. They use different ROS domains, so that both
 # containers can run at the same time without starting controllers on the wrong robot.
-ROBOT_TYPE=${1:-panda}
+# Other computers cannot reach the ROS nodes, unless --network is given.
+show_help() {
+    echo "Usage: ./run [panda|fr3] [OPTIONS]"
+    echo ""
+    echo "Starts the container of the given robot (default: panda) and opens a shell in it."
+    echo ""
+    echo "Options, which apply when the container is created:"
+    echo "  --domain-id N  ROS_DOMAIN_ID, 0 to 101 (default: 1 for the panda, 2 for the fr3)"
+    echo "  --network      Let ROS nodes on other computers in the network connect. Every setup in"
+    echo "                 the network needs its own --domain-id then."
+    echo "  --help         Show this help message"
+}
+
+ROBOT_TYPE=panda
+DOMAIN_ID=""
+DISCOVERY_RANGE=""
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        panda|fr3) ROBOT_TYPE=$1; shift ;;
+        --domain-id)
+            if ! [[ "$2" =~ ^(0|[1-9][0-9]?|10[01])$ ]]; then
+                echo "--domain-id needs a number from 0 to 101"; exit 1
+            fi
+            DOMAIN_ID=$2; shift 2 ;;
+        --network) DISCOVERY_RANGE=SUBNET; shift ;;
+        --help) show_help; exit 0 ;;
+        *) echo "Unknown option: $1"; show_help; exit 1 ;;
+    esac
+done
+
 case "$ROBOT_TYPE" in
-    panda) NAME_SUFFIX="";     DOMAIN_ID=1 ;;
-    fr3)   NAME_SUFFIX="-fr3"; DOMAIN_ID=2 ;;
-    *)     echo "Usage: ./run [panda|fr3]"; exit 1 ;;
+    panda) NAME_SUFFIX="";     DEFAULT_DOMAIN_ID=1 ;;
+    fr3)   NAME_SUFFIX="-fr3"; DEFAULT_DOMAIN_ID=2 ;;
 esac
 
 # ==============================================================================
@@ -51,6 +78,34 @@ if [ -n "$IMAGE_ID" ] && [ -n "$CONTAINER_IMAGE_ID" ] && [ "$IMAGE_ID" != "$CONT
     echo "      This deletes the build, install and log folders, so build the workspace again afterwards."
 fi
 
+# The ROS network settings of an existing container cannot be changed. Do not open a shell with
+# other settings than the requested ones, since commands could reach the wrong robot.
+if [ -n "$CONTAINER_IMAGE_ID" ]; then
+    container_env() {
+        docker container inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$CONTAINER_NAME" | sed -n "s/^$1=//p"
+    }
+    CURRENT_DOMAIN_ID=$(container_env ROS_DOMAIN_ID)
+    CURRENT_RANGE=$(container_env ROS_AUTOMATIC_DISCOVERY_RANGE)
+    CURRENT_RANGE=${CURRENT_RANGE:-SUBNET}  # the default of ROS, used by older containers
+    if [ "${DOMAIN_ID:-$CURRENT_DOMAIN_ID}" != "$CURRENT_DOMAIN_ID" ] ||
+       [ "${DISCOVERY_RANGE:-$CURRENT_RANGE}" != "$CURRENT_RANGE" ]; then
+        echo "$CONTAINER_NAME already exists with other ROS network settings (domain $CURRENT_DOMAIN_ID, $CURRENT_RANGE)."
+        echo "To change them, stop the robot, run 'docker rm -f $CONTAINER_NAME' and try again."
+        echo "This deletes the build, install and log folders, so build the workspace again afterwards."
+        exit 1
+    fi
+    DOMAIN_ID=$CURRENT_DOMAIN_ID
+    DISCOVERY_RANGE=$CURRENT_RANGE
+fi
+DOMAIN_ID=${DOMAIN_ID:-$DEFAULT_DOMAIN_ID}
+DISCOVERY_RANGE=${DISCOVERY_RANGE:-LOCALHOST}
+
+if [ "$DISCOVERY_RANGE" = LOCALHOST ]; then
+    echo "ROS domain $DOMAIN_ID, only reachable from this computer."
+else
+    echo "ROS domain $DOMAIN_ID, REACHABLE FROM THE NETWORK. No other setup may use the same domain."
+fi
+
 # ==============================================================================
 # 2. Hardware Support Checks
 # ==============================================================================
@@ -62,8 +117,10 @@ check_gpu_support() {
     docker info 2>/dev/null | grep -q "nvidia"
 }
 
-# Ensure XServer access
-xhost +local:docker > /dev/null
+# Ensure XServer access. There is none e.g. via ssh, which is fine without GUI applications.
+if [ -z "$DISPLAY" ] || ! xhost +local:docker > /dev/null 2>&1; then
+    echo "No access to a display, so GUI applications will not work. The simulation still runs with: headless:=true no_render:=true"
+fi
 
 # ==============================================================================
 # 3. Dynamic Argument Construction (Using All Your Flags)
@@ -104,6 +161,7 @@ else
         --interactive \
         --env "DISPLAY=$DISPLAY" \
         --env "ROS_DOMAIN_ID=$DOMAIN_ID" \
+        --env "ROS_AUTOMATIC_DISCOVERY_RANGE=$DISCOVERY_RANGE" \
         --volume "/tmp/.X11-unix:/tmp/.X11-unix:rw" \
         --volume "/dev:/dev" \
         --volume "$HOME:/host" \
@@ -122,6 +180,6 @@ for _ in $(seq 50); do
     sleep 0.2
 done
 
-# Enter the container
+# Enter the container. The display may differ from the one the container was created with.
 echo "➡ Entering environment..."
-docker exec -it --user developer "$CONTAINER_NAME" bash
+docker exec -it --user developer --env "DISPLAY=$DISPLAY" "$CONTAINER_NAME" bash
