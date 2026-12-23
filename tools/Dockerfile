@@ -65,6 +65,7 @@ RUN add-apt-repository -y ppa:dqrobotics-dev/release && \
     ros-jazzy-launch-testing \
     ros-jazzy-moveit \
     ros-jazzy-nav-msgs \
+    ros-jazzy-pinocchio \
     ros-jazzy-py-binding-tools \
     ros-jazzy-pybind11-vendor \
     ros-jazzy-realtime-tools \
@@ -130,7 +131,7 @@ RUN set -e; \
             VERSION=${LIBFRANKA_VERSION:-0.20.5}; \
             CXX_FLAGS=""; \
             apt-get update; \
-            apt-get install -y ros-jazzy-pinocchio libtinyxml2-dev libconsole-bridge-dev libfmt-dev; \
+            apt-get install -y libtinyxml2-dev libconsole-bridge-dev libfmt-dev; \
             rm -rf /var/lib/apt/lists/* ;; \
         *) echo "Unknown ROBOT_TYPE '${ROBOT_TYPE}', use panda or fr3"; exit 1 ;; \
     esac; \
