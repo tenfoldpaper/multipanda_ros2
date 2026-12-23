@@ -3,6 +3,11 @@
   <!-- Used by the file of each robot, e.g. dual_fr3_arm_sim.urdf.xacro. They set robot_type to panda or fr3. -->
   <xacro:arg name="arm_id_1" default="left"/> <!-- Name of this arm -->
   <xacro:arg name="arm_id_2" default="right"/> <!-- Name of this arm -->
+  <!-- Base poses of the two arms in base_link. The MuJoCo model has to use the same ones. -->
+  <xacro:arg name="xyz_1" default="0 0.26 0"/>
+  <xacro:arg name="rpy_1" default="0 0 0"/>
+  <xacro:arg name="xyz_2" default="0 -0.26 0"/>
+  <xacro:arg name="rpy_2" default="0 0 0"/>
   <xacro:arg name="hand_1" default="false"/> <!-- Should a franka_gripper be mounted at the flange?" -->
   <xacro:arg name="hand_2" default="false"/> <!-- Should a franka_gripper be mounted at the flange?" -->
   <xacro:arg name="initial_positions_1" default="0.0 ${-pi/4} 0.0 ${-3*pi/4} 0.0 ${pi/2} ${pi/4}"/> <!-- initial joint positions of the robot-->
@@ -29,8 +34,8 @@
   <xacro:franka_arm robot_type="$(arg robot_type)" arm_id="$(arg arm_id_1)" connected_to="base_link" rpy="${-90 * pi/180} 0 ${-90 * pi/180}"  xyz="-143.26e-3 +600e-3 924.51e-3" safety_distance="0.03"/>
   <xacro:franka_arm robot_type="$(arg robot_type)" arm_id="$(arg arm_id_2)" connected_to="base_link" rpy="${+90 * pi/180} 0 ${+90 * pi/180}"  xyz="-143.26e-3 -600e-3 924.51e-3" safety_distance="0.03"/>
   -->
-  <xacro:franka_arm robot_type="$(arg robot_type)" arm_id="$(arg arm_id_1)" connected_to="base_link" rpy="0 0 0"  xyz="0 +0.26 0" safety_distance="0.03"/>
-  <xacro:franka_arm robot_type="$(arg robot_type)" arm_id="$(arg arm_id_2)" connected_to="base_link" rpy="0 0 0"  xyz="0 -0.26 0" safety_distance="0.03"/>
+  <xacro:franka_arm robot_type="$(arg robot_type)" arm_id="$(arg arm_id_1)" connected_to="base_link" rpy="$(arg rpy_1)"  xyz="$(arg xyz_1)" safety_distance="0.03"/>
+  <xacro:franka_arm robot_type="$(arg robot_type)" arm_id="$(arg arm_id_2)" connected_to="base_link" rpy="$(arg rpy_2)"  xyz="$(arg xyz_2)" safety_distance="0.03"/>
 
   <xacro:if value="$(arg hand_1)">
     <xacro:include filename="$(find franka_description)/robots/common/hand.xacro"/>

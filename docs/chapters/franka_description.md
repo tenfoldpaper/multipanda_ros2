@@ -56,6 +56,8 @@ Additionally, the `<param>` tag allows you to add parameters that can be accesse
 Notice that there are 4 additional parameters here: the `hand_1/2`, `scene_xml`, and `mj_yaml`. The `hand_n` parameter indicates whether there is a hand attached to the robot; for now, the model is loaded with it by default, and all this does is to control the creation of the gripper action servers. The `scene_xml` param tells the sim `franka_hardware` about the location of the `scene.xml` at runtime so that it can initialize the MuJoCo simulation. Finally, the `mj_yaml` param tells the `HardwareInterface` about where the file containing list of objects whose poses must be published, so that they can be processed accordingly.
 
 The rest of the `arm.ros2_control.xacro` file defines the kind of state and command interfaces that the robot has.
+The descriptions of two arms place them side by side at y = +-0.26 m. Pass `xyz_1`, `rpy_1`, `xyz_2` and `rpy_2` to the xacro for other base poses, and use the same poses in the MuJoCo model.
+
 For both sim and real robots, all 3 major interfaces are defined: joint torque, position and velocity. Typically, you would not need to modify anything in this section.
 
 ## MuJoCo files

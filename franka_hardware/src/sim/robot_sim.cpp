@@ -138,21 +138,105 @@ bool RobotSim::populateIndices(){
       return false;
     }
   }
+  // The hand with its fingers is what the real robot knows as the end effector (Desk settings).
+  // Models without a hand do not have it.
+  ee_body_indices_.clear();
+  const int hand = mj_name2id(m_, mjOBJ_BODY, (robot_name_ + "_hand").c_str());
+  for(int body = hand; hand != -1 && body < m_->nbody; body++){
+    int ancestor = body;
+    while(ancestor > hand){
+      ancestor = m_->body_parentid[ancestor];
+    }
+    if(ancestor == hand){
+      ee_body_indices_.push_back(body);
+    }
+  }
+  load_jacobian_.assign(3 * m_->nv, 0.0);
   setModelIndices();
   return true;
 }
 
 void RobotSim::updateConstraintTorques(){
+  const mjModel* m = franka_hardware_model_->getMjModel();
   const mjData* d = franka_hardware_model_->getMjData();
+  const bool is_sparse = mj_isSparse(m);
   for(int i=0; i<kNumberOfJoints; i++){
     const int dof = joint_qvel_indices_[i];
     constraint_torques_[i] = d->qfrc_constraint[dof];
-    // The friction constraints come directly after the ne equality constraints
-    for(int row = d->ne; row < d->ne + d->nf; row++){
+    // The friction constraints come directly after the ne equality constraints, then the limits
+    for(int row = d->ne; row < d->ne + d->nf + d->nl; row++){
       if(d->efc_type[row] == mjCNSTR_FRICTION_DOF && d->efc_id[row] == dof){
         constraint_torques_[i] -= d->efc_force[row];
       }
+      else if(d->efc_type[row] == mjCNSTR_LIMIT_JOINT && d->efc_id[row] == joint_indices_[i]){
+        // The Jacobian of a joint limit has a single entry: 1 at the lower, -1 at the upper limit
+        const mjtNum sign = is_sparse ? d->efc_J[d->efc_J_rowadr[row]] : d->efc_J[row * m->nv + dof];
+        constraint_torques_[i] -= sign * d->efc_force[row];
+      }
     }
+  }
+}
+
+void RobotSim::setLoad(double mass, const std::array<double, 3>& F_x_Cload,
+                       const std::array<double, 9>& I_load){
+  std::lock_guard<std::mutex> guard(load_mutex_);
+  load_.mass = mass;
+  load_.F_x_C = F_x_Cload;
+  load_.I = I_load;
+}
+
+RobotSim::Load RobotSim::getLoad(){
+  std::lock_guard<std::mutex> guard(load_mutex_);
+  return load_;
+}
+
+std::array<double, 7> RobotSim::loadGravityTorque(){
+  std::array<double, 7> torques{};
+  const Load load = getLoad();
+  if(load.mass <= 0){
+    return torques;
+  }
+  const mjModel* m = franka_hardware_model_->getMjModel();
+  const mjData* d = franka_hardware_model_->getMjData();
+  // Center of mass of the load in the world frame
+  const int flange = joint_site_indices_[7];
+  mjtNum com[3];
+  mju_mulMatVec3(com, d->site_xmat + 9 * flange, load.F_x_C.data());
+  mju_addTo3(com, d->site_xpos + 3 * flange);
+  // tau = J_com^T * (-m * g)
+  mj_jac(m, d, load_jacobian_.data(), nullptr, com, m->site_bodyid[flange]);
+  for(int i=0; i<kNumberOfJoints; i++){
+    for(int k=0; k<3; k++){
+      torques[i] -= load_jacobian_[k * m->nv + joint_qvel_indices_[i]] * load.mass * m->opt.gravity[k];
+    }
+  }
+  return torques;
+}
+
+void RobotSim::setMasses(const mjModel* m, const mjData* d){
+  double m_ee = 0;
+  mjtNum com[3] = {0};
+  for(const int body : ee_body_indices_){
+    m_ee += m->body_mass[body];
+    mju_addToScl3(com, d->xipos + 3 * body, m->body_mass[body]);
+  }
+  current_state_.m_ee = m_ee;
+  current_state_.F_x_Cee.fill(0);
+  if(m_ee > 0){
+    const int flange = joint_site_indices_[7];
+    mju_scl3(com, com, 1 / m_ee);
+    mju_subFrom3(com, d->site_xpos + 3 * flange);
+    mju_mulMatTVec3(current_state_.F_x_Cee.data(), d->site_xmat + 9 * flange, com);
+  }
+  const Load load = getLoad();
+  current_state_.m_load = load.mass;
+  current_state_.F_x_Cload = load.F_x_C;
+  current_state_.I_load = load.I;
+  current_state_.m_total = m_ee + load.mass;
+  current_state_.F_x_Ctotal.fill(0);
+  for(size_t k=0; k<3 && current_state_.m_total > 0; k++){
+    current_state_.F_x_Ctotal[k] = (m_ee * current_state_.F_x_Cee[k] + load.mass * load.F_x_C[k])
+                                   / current_state_.m_total;
   }
 }
 
@@ -195,9 +279,8 @@ franka::RobotState RobotSim::populateFrankaState(){
     // + Cartesian forces injected on bodies (xfrc_applied, e.g. GUI perturbation)
     // + contacts (gripping, bumping into the environment), which MuJoCo solves
     // as constraints, see updateConstraintTorques().
-    // Note: this also includes other constraints (joint limits, equality
-    // constraints), so hitting a joint limit will also register as "external"
-    // torque here, even without contact.
+    // Note: this also includes equality constraints of the arm's joints, if
+    // the model has any, but neither the friction nor the limits of the joints.
     // Negative, because libfranka counts what the robot applies to the
     // environment as positive. The wrenches below get their sign from here.
     tau_ext_hat_filtered[i] = -(
@@ -280,6 +363,8 @@ franka::RobotState RobotSim::populateFrankaState(){
   const std::array<double, 16> identity{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
   current_state_.NE_T_EE = identity;
   current_state_.EE_T_K = identity;
+
+  setMasses(m, d);
 
   current_state_.time = franka::Duration(static_cast<uint64_t>(std::llround(d->time * 1000.0)));
 

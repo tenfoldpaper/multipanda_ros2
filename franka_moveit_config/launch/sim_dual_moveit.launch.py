@@ -281,8 +281,8 @@ def launch_setup(context):
     # Joint state publisher setup
     jsp_source_list = [concatenate_ns('', 'joint_states', True)]
     if(load_gripper):
-        jsp_source_list.append(concatenate_ns('', 'mj_left_gripper_sim_node/joint_states', True))
-        jsp_source_list.append(concatenate_ns('', 'mj_right_gripper_sim_node/joint_states', True))
+        jsp_source_list.append(concatenate_ns('', 'mj_left_gripper/joint_states', True))
+        jsp_source_list.append(concatenate_ns('', 'mj_right_gripper/joint_states', True))
 
     joint_state_publisher = Node( # RVIZ dependency
             package='joint_state_publisher',

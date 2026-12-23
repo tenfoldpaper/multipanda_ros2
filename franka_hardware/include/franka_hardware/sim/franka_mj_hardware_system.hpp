@@ -36,6 +36,7 @@
 #include "franka_hardware/common/helper_functions.hpp"
 #include "franka_hardware/sim/robot_sim.hpp"
 #include "franka_hardware/sim/gripper_sim_action_server.hpp"
+#include "franka_hardware/sim/sim_service_servers.hpp"
 #include "franka_msgs/msg/pose_stamped_array.hpp"
 
 using CallbackReturn = rclcpp_lifecycle::node_interfaces::LifecycleNodeInterface::CallbackReturn;
@@ -76,6 +77,13 @@ struct ArmContainer {
   std::array<double, 6> hw_external_wrench_{0, 0, 0, 0, 0, 0};  // K_F_ext_hat_K
   bool switch_cm_ = false;
 
+  // Gripper actuator parameters of the MuJoCo model (position mode), restored after a force grasp
+  double gripper_gain_ = 0;
+  std::array<double, 3> gripper_bias_{0, 0, 0};
+
+  // Same services as on the real robot (set_load, collision behavior, error recovery)
+  std::shared_ptr<FrankaSimParamServiceServer> param_service_node_;
+  std::shared_ptr<FrankaSimErrorRecoveryServiceServer> error_recovery_service_node_;
 };
 
 class FrankaMjHardwareSystem : public mujoco_ros::control::MujocoRosSystemInterface {
@@ -117,7 +125,7 @@ class FrankaMjHardwareSystem : public mujoco_ros::control::MujocoRosSystemInterf
   std::map<std::string, franka::RobotState*> state_pointers_;
   std::map<std::string, ModelBase*> model_pointers_;
   std::map<std::string, std::shared_ptr<franka_gripper::GripperSimActionServer>> gripper_nodes_;
-  std::map<std::string, std::shared_ptr<std::array<double, 3>>> gripper_states_ptrs_; // cmd, width, force
+  std::map<std::string, std::shared_ptr<franka_gripper::GripperSimShared>> gripper_states_ptrs_;
 
   /// \brief last time the write method was called.
   rclcpp::Time last_update_sim_time_mj_;
@@ -145,6 +153,9 @@ class FrankaMjHardwareSystem : public mujoco_ros::control::MujocoRosSystemInterf
   /// \brief Finds the arm that a <sensor> of the URDF belongs to, which is named <arm>_<suffix>.
   /// \return nullptr if there is no such arm.
   ArmContainer* getSensorArm(const std::string& sensor_name);
+
+  /// \brief Applies the command of the gripper server to the gripper actuator.
+  void writeGripper(ArmContainer& arm);
 
   /// \brief Completes the state with the values that depend on the commands of the controllers.
   static void setDesiredState(ArmContainer& arm);

@@ -111,11 +111,11 @@ def test_jacobian(robot):
 def test_gripper(robot):
     for arm in robot.arms:
         for width in (0.06, 0.02):
-            result = call_action(robot, Move, f'/{arm}_gripper_sim_node/move',
+            result = call_action(robot, Move, f'/{arm}_gripper/move',
                                  Move.Goal(width=width, speed=0.1))
             assert result.success, result.error
             # The action finishes shortly before the fingers stop
-            topic = f'/{arm}_gripper_sim_node/joint_states'
+            topic = f'/{arm}_gripper/joint_states'
             robot.wait_until(
                 lambda: list(robot.receive(JointState, topic).position) == pytest.approx(
                     [width / 2] * 2, abs=1e-3), 3, f'the fingers do not reach {width}')

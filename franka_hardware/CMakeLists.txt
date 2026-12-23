@@ -101,6 +101,7 @@ add_library(franka_mj_hardware
   src/sim/franka_mj_hardware_system.cpp
   src/sim/robot_sim.cpp
   src/sim/gripper_sim_action_server.cpp
+  src/sim/sim_service_servers.cpp
   src/common/franka_executor.cpp
   src/common/control_mode.cpp
   src/common/helper_functions.cpp
@@ -159,6 +160,15 @@ install(
 )
 
 if(BUILD_TESTING)
+    if(BUILD_SIM)
+        # Compares the simulated robot state with the definitions of libfranka (needs no ROS graph)
+        find_package(ament_cmake_gtest REQUIRED)
+        find_package(ament_index_cpp REQUIRED)
+        ament_add_gtest(test_sim_parity test/test_sim_parity.cpp)
+        target_link_libraries(test_sim_parity franka_mj_hardware)
+        ament_target_dependencies(test_sim_parity ament_index_cpp mujoco_ros Franka)
+    endif()
+
     find_package(ament_cmake_clang_format REQUIRED)
     find_package(ament_cmake_copyright REQUIRED)
     find_package(ament_cmake_cppcheck REQUIRED)

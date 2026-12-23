@@ -94,9 +94,9 @@ The `FrankaMjHardwareSystem` has a few differences to the real one:
 - `initSim`
 This function is inherited from the base class `mujoco_ros::control::MujocoRosSystemInterface`. It is where `const mjModel* m` and `mjData* d` variables are passed and assigned to the class.
 `RobotSim` class instances are created here, and `populateIndices` is executed to figure out the indices of the robot's various bodies, joints, actuators, sites, etc., corresponding to the `ns` argument passed to the **xacro** file. This is also the reason why your robot's name in the MuJoCo `xml` file must match the **xacro's `ns` value**. 
-Naturally, it does not start parameter service nodes or error recovery service nodes.
+It also starts the parameter and error recovery service servers, with the same names as those of the real robot. `set_load` works like in `libfranka`: the gravity of the load is compensated and the robot state reports it. The other services only accept the request, since the simulation has neither the internal controllers nor the reflexes of `libfranka`.
 
-Also, if `hand` is set to true (no-hand version is not supported at the moment; this will require a dedicated MuJoCo XML file that does not mount the hand), it starts up the gripper action servers, which again have identical interfaces to the real robot. 
+Also, if `hand` is set to true (no-hand version is not supported at the moment; this will require a dedicated MuJoCo XML file that does not mount the hand), it starts up the gripper action servers, which again have identical interfaces to the real robot, including the node name `<ns>_gripper`. A grasp closes the fingers and then squeezes with the requested force; it succeeds if the final width is within `epsilon` of the requested one.
 
 - `read`
 Popluates the `FrankaState` as well as the `ros2_control` state interfaces. The `read` function is executed within `mujoco_ros_pkg`'s corresponding loop function. 

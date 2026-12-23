@@ -14,6 +14,7 @@
 
 #pragma once
 
+#include <atomic>
 #include <chrono>
 #include <functional>
 #include <future>
@@ -31,6 +32,21 @@
 #include <sensor_msgs/msg/joint_state.hpp>
 #include <std_srvs/srv/trigger.hpp>
 namespace franka_gripper {
+
+/// State shared (lock-free) between the sim gripper node and the MuJoCo hardware interface.
+/// The hardware interface writes the finger state every step and applies the command:
+///  - position mode: the gripper actuator tracks position_cmd (actuator ctrl in [0, 255]);
+///  - force mode (after a grasp): the actuator becomes a force source that squeezes with
+///    `force` [N] between the fingers, like the real Franka Hand after a grasp.
+struct GripperSimShared {
+  static constexpr double kWidthPerCtrl = 0.08 / 255.0;  // actuator ctrl unit -> gripper width [m]
+
+  std::atomic<double> position_cmd{0.0};
+  std::atomic<double> finger_pos{0.0};  // qpos of finger joint 1 [m] (width = 2 * finger_pos)
+  std::atomic<double> finger_vel{0.0};
+  std::atomic<bool> force_mode{false};
+  std::atomic<double> force{0.0};
+};
 
 /// checks whether an asynchronous command has finished
 /// @tparam T the expected return type of the future
@@ -63,7 +79,7 @@ class GripperSimActionServer : public rclcpp::Node {
   /// @param options options for node initialization
   explicit GripperSimActionServer(const rclcpp::NodeOptions& options = rclcpp::NodeOptions(), std::string robot_name="panda");
   // GripperSimActionServer(const rclcpp::NodeOptions& options, double &gripper_cmd, std::array<double, 2> &gripper_states);
-  void initGripperPtrs(std::shared_ptr<std::array<double, 3>> states_ptr);
+  void initGripperPtrs(std::shared_ptr<GripperSimShared> states_ptr);
  private:
   /// describes the different tasks. Each task corresponds to one action server
   enum class Task { kHoming, kMove, kGrasp, kGripperCommand };
@@ -90,7 +106,15 @@ class GripperSimActionServer : public rclcpp::Node {
   const int k_default_state_publish_rate = 30;     // default gripper state publish rate
   const int k_default_feedback_publish_rate = 10;  // default action feedback publish rate
 
-  std::shared_ptr<std::array<double, 3>> gripper_states_ptr_; // cmd, width, force
+  std::shared_ptr<GripperSimShared> gripper_states_ptr_;
+  std::atomic<bool> is_grasped_{false};
+  static constexpr double kWidthPerCtrl = GripperSimShared::kWidthPerCtrl;
+  static constexpr double kMaxWidth = 0.08;
+  static constexpr double kMaxForce = 70.0;              // Franka Hand continuous force [N]
+  double currentWidth() const;
+  /// Ramps the commanded width to target at speed (position mode). Returns early if the fingers
+  /// are blocked (commanded width runs ahead of the measured one) when stop_on_contact is set.
+  bool rampTo(double target, double speed, bool stop_on_contact);
 
   rclcpp_action::Server<Homing>::SharedPtr homing_server_;
   rclcpp_action::Server<Move>::SharedPtr move_server_;
@@ -102,7 +126,7 @@ class GripperSimActionServer : public rclcpp::Node {
   rclcpp::Publisher<sensor_msgs::msg::JointState>::SharedPtr joint_states_publisher_;
   rclcpp::TimerBase::SharedPtr timer_;
   std::shared_ptr<rclcpp::Rate> cmd_rate_;
-  bool is_canceled_;
+  std::atomic<bool> is_canceled_{false};
 
   double default_speed_;          // default gripper speed parameter value in m/s
   double default_epsilon_inner_;  // default gripper inner epsilon parameter value in m

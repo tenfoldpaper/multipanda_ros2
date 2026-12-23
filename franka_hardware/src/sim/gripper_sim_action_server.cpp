@@ -18,6 +18,8 @@
 #include <string>
 #include <thread>
 
+#include <algorithm>
+#include <cmath>
 #include <franka/exception.h>
 #include <franka/gripper.h>
 #include <franka/gripper_state.h>
@@ -32,7 +34,9 @@
 
 namespace franka_gripper {
 GripperSimActionServer::GripperSimActionServer(const rclcpp::NodeOptions& options, std::string robot_name)
-    : Node(robot_name + "_gripper_sim_node", options) {
+    : Node(robot_name + "_gripper", options) {
+  // Same node name as the real franka_gripper node (gripper.launch.py names it <arm_id>_gripper),
+  // so the action names /<arm_id>_gripper/{grasp,move,homing,...} are identical in sim and real.
   // this->declare_parameter("robot_ip", std::string());
   // this->declare_parameter("default_grasp_epsilon.inner", k_default_grasp_epsilon);
   // this->declare_parameter("default_grasp_epsilon.outer", k_default_grasp_epsilon);
@@ -137,7 +141,7 @@ GripperSimActionServer::GripperSimActionServer(const rclcpp::NodeOptions& option
   RCLCPP_INFO(get_logger(), "Started gripper sim");
 }
 
-void GripperSimActionServer::initGripperPtrs(std::shared_ptr<std::array<double, 3>> states_ptr){
+void GripperSimActionServer::initGripperPtrs(std::shared_ptr<GripperSimShared> states_ptr){
   gripper_states_ptr_ = states_ptr;
   current_gripper_state_ = getGripperState();
 }
@@ -158,29 +162,33 @@ void GripperSimActionServer::executeHoming(const std::shared_ptr<GoalHandleHomin
   const auto kCommand = [this]() { return simGripperHoming(); };
   executeCommand(goal_handle, Task::kHoming, kCommand);
 }
+double GripperSimActionServer::currentWidth() const {
+  return 2.0 * gripper_states_ptr_->finger_pos.load();
+}
+
+bool GripperSimActionServer::rampTo(double target, double speed, bool stop_on_contact){
+  target = std::min(std::max(0.0, target), kMaxWidth);
+  double cmd_width = currentWidth();
+  const double v = speed <= 0.0 ? default_speed_ : speed;
+  while(!is_canceled_ && std::abs(target - cmd_width) > 1e-6 && rclcpp::ok()){
+    const double step = std::min(std::abs(target - cmd_width), v * dt);
+    cmd_width += (target > cmd_width ? step : -step);
+    gripper_states_ptr_->position_cmd = cmd_width / kWidthPerCtrl;
+    cmd_rate_->sleep();
+    if(stop_on_contact && (currentWidth() - cmd_width) > 0.003){
+      return true;  // fingers blocked by an object
+    }
+  }
+  return false;
+}
+
 bool GripperSimActionServer::simGripperHoming(){
   // homing: The gripper closes, then opens to the maximum width.
-  double cur_width;
-  double max_width;
-  {
-    std::lock_guard<std::mutex> lock(gripper_state_mutex_);
-    cur_width = current_gripper_state_.width;
-    max_width = current_gripper_state_.max_width;
-  }
-  while(cur_width > 0.001 && !is_canceled_){
-    // max width = 0.08
-    // command = [0, 255], 255 = open
-    // 1 ~ 0.0003138
-    cur_width = cur_width - (default_speed_ * dt);
-    gripper_states_ptr_->at(0) = std::max(0.0, cur_width / 0.0003137);
-    cmd_rate_->sleep();
-  }
-  while(cur_width < max_width && !is_canceled_){
-    cur_width = cur_width + (default_speed_ * dt);
-    gripper_states_ptr_->at(0) = std::min(255.0, cur_width / 0.0003137);
-    cmd_rate_->sleep();
-  }
-  return true;
+  gripper_states_ptr_->force_mode = false;
+  is_grasped_ = false;
+  rampTo(0.0, default_speed_, false);
+  rampTo(kMaxWidth, default_speed_, false);
+  return !is_canceled_;
 }
 
 void GripperSimActionServer::executeMove(const std::shared_ptr<GoalHandleMove>& goal_handle) {
@@ -191,26 +199,18 @@ void GripperSimActionServer::executeMove(const std::shared_ptr<GoalHandleMove>& 
   executeCommand(goal_handle, Task::kMove, command);
 }
 bool GripperSimActionServer::simGripperMove(double width, double speed){
-  double cur_width;
-  double max_width;
-  {
-    std::lock_guard<std::mutex> lock(gripper_state_mutex_);
-    cur_width = current_gripper_state_.width;
-    max_width = current_gripper_state_.max_width;
+  if(width < 0.0 || width > kMaxWidth){
+    throw std::invalid_argument("Move: width out of range [0, 0.08]");
   }
-  double cur_speed = speed <= 0.0 ? default_speed_ : speed;
-  double dist = std::min(max_width, width) - cur_width;
-  double sgn = dist < 0 ? -1.0 : 1.0;
-  int max_count = std::abs(dist / (cur_speed * dt));
-  for(int count=0; count<max_count; count++){
-    if(is_canceled_){
-      break;
-    }
-    cur_width = cur_width + (sgn * cur_speed * dt);
-    gripper_states_ptr_->at(0) = std::min(std::max(0.0, cur_width / 0.0003137), 255.0);
+  gripper_states_ptr_->position_cmd = currentWidth() / kWidthPerCtrl;
+  gripper_states_ptr_->force_mode = false;
+  is_grasped_ = false;
+  rampTo(width, speed, false);
+  // let the fingers settle (they follow the ramp with a small lag)
+  for(int i = 0; i < 30 && std::abs(currentWidth() - width) > 0.002 && !is_canceled_; i++){
     cmd_rate_->sleep();
   }
-  return true;
+  return !is_canceled_ && std::abs(currentWidth() - width) < 0.005;
 }
 
 void GripperSimActionServer::executeGrasp(const std::shared_ptr<GoalHandleGrasp>& goal_handle) {
@@ -221,31 +221,44 @@ void GripperSimActionServer::executeGrasp(const std::shared_ptr<GoalHandleGrasp>
   };
   executeCommand(goal_handle, Task::kGrasp, command);
 }
-bool GripperSimActionServer::simGripperGrasp(double width, double speed, double /*force*/, 
-                                              double /*epsilon_inner*/, double /*epsilon_outer*/){
-  // same as move, except max_count+50 to ensure "proper" grasping.
-  // epsilon_inner and epsilon_outer are not used, since they are just confusing.
-  // force is not really implemented either, since the real franka doesn't implement that...
-  double cur_width;
-  double max_width;
-  {
-    std::lock_guard<std::mutex> lock(gripper_state_mutex_);
-    cur_width = current_gripper_state_.width;
-    max_width = current_gripper_state_.max_width;
+bool GripperSimActionServer::simGripperGrasp(double width, double speed, double force,
+                                              double epsilon_inner, double epsilon_outer){
+  // Mirrors franka::Gripper::grasp: close at `speed` until the fingers touch the object, then
+  // squeeze with `force`. Success iff width - epsilon_inner <= measured width <= width + epsilon_outer.
+  if(width < 0.0 || width > kMaxWidth || force < 0.0 || speed < 0.0){
+    throw std::invalid_argument("Grasp: invalid width/speed/force");
   }
-  double cur_speed = speed <= 0.0 ? default_speed_ : speed;
-  double dist = std::min(max_width, width) - cur_width;
-  double sgn = dist < 0 ? -1.0 : 1.0;
-  int max_count = std::abs(dist / (cur_speed * dt)) + 50;
-  for(int count=0; count<max_count; count++){
-    if(is_canceled_){
-      break;
-    }
-    cur_width = cur_width + (sgn * cur_speed * dt);
-    gripper_states_ptr_->at(0) = std::min(std::max(0.0, cur_width / 0.0003137), 255.0);
+  force = std::min(force, kMaxForce);
+  gripper_states_ptr_->position_cmd = currentWidth() / kWidthPerCtrl;
+  gripper_states_ptr_->force_mode = false;
+  is_grasped_ = false;
+  // 1) close (or open) at `speed` with the position servo; on an object the fingers simply stall
+  //    (the servo only pushes with ~1 N)
+  const bool closing = width < currentWidth();
+  rampTo(closing ? std::max(0.0, width - epsilon_inner - 0.005) : width, speed, false);
+  // 2) wait until the fingers have stopped (max. 1 s)
+  int still = 0;
+  for (int i = 0; i < 100 && still < 5 && !is_canceled_; i++) {
+    cmd_rate_->sleep();
+    still = std::abs(gripper_states_ptr_->finger_vel.load()) < 2e-3 ? still + 1 : 0;
+  }
+  if(is_canceled_){ return false; }
+  // 3) switch to force control and ramp the grasp force up (no impact on the object)
+  gripper_states_ptr_->force = 0.0;
+  gripper_states_ptr_->force_mode = true;
+  const int ramp_steps = 20;  // 0.2 s
+  for (int i = 1; i <= ramp_steps && !is_canceled_; i++) {
+    gripper_states_ptr_->force = force * i / ramp_steps;
     cmd_rate_->sleep();
   }
-  return true;
+  // settle under the full grasp force (0.2 s)
+  for(int i = 0; i < 20 && !is_canceled_; i++){ cmd_rate_->sleep(); }
+  const double w = currentWidth();
+  const bool ok = (w >= width - epsilon_inner) && (w <= width + epsilon_outer);
+  is_grasped_ = ok;
+  RCLCPP_INFO(get_logger(), "Grasp: target %.4f m, measured %.4f m, force %.1f N -> %s", width, w,
+              force, ok ? "grasped" : "outside epsilon");
+  return ok;
 }
 
 void GripperSimActionServer::onExecuteGripperCommand(
@@ -347,8 +360,9 @@ void GripperSimActionServer::stopServiceCallback(const std::shared_ptr<Trigger::
 bool GripperSimActionServer::simGripperStop(){
   is_canceled_ = true;
   std::lock_guard<std::mutex> lock(gripper_state_mutex_);
-  gripper_states_ptr_->at(0) = current_gripper_state_.width / 0.0003137;
-  std::cout << "Should stop " << std::endl;
+  gripper_states_ptr_->force_mode = false;
+  is_grasped_ = false;
+  gripper_states_ptr_->position_cmd = currentWidth() / kWidthPerCtrl;
   return true;
 }
 
@@ -357,9 +371,9 @@ franka::GripperState GripperSimActionServer::getGripperState(){
   franka::GripperState new_state;
   new_state.temperature = 0;
   new_state.time = franka::Duration(0); // time is honestly kinda useless?
-  new_state.max_width = 0.08; // temporarily, until I figure out the sites
-  new_state.width = gripper_states_ptr_->at(1) * 2; // symmetric, so just a x2 should do it
-  new_state.is_grasped = false; // this should be decided by reading the force at the actuator, and the current width
+  new_state.max_width = kMaxWidth;
+  new_state.width = currentWidth();  // symmetric fingers
+  new_state.is_grasped = is_grasped_;
   return new_state;
 }
 
@@ -376,8 +390,8 @@ void GripperSimActionServer::publishGripperState() {
   joint_states.name.push_back(this->joint_names_[1]);
   joint_states.position.push_back(current_gripper_state_.width / 2);
   joint_states.position.push_back(current_gripper_state_.width / 2);
-  joint_states.velocity.push_back(0.0);
-  joint_states.velocity.push_back(0.0);
+  joint_states.velocity.push_back(gripper_states_ptr_->finger_vel.load());
+  joint_states.velocity.push_back(gripper_states_ptr_->finger_vel.load());
   joint_states.effort.push_back(0.0);
   joint_states.effort.push_back(0.0);
   joint_states_publisher_->publish(joint_states);

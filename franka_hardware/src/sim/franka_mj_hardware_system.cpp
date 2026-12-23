@@ -125,7 +125,7 @@ bool FrankaMjHardwareSystem::initSim(
 
         bool has_gripper = info_.hardware_parameters.at("hand" + suffix) == std::string("True") ? true : false;
         arm.robot_ = std::make_unique<RobotSim>(mj_robot_name, has_gripper);
-        arm.robot_->franka_hardware_model_ = std::make_unique<ModelSim>(m_, d_);
+        arm.robot_->attachModel(m_, d_);
         if(!arm.robot_->populateIndices()){
           RCLCPP_FATAL(getLogger(), "Populating indices failed!");
           return false;
@@ -134,11 +134,27 @@ bool FrankaMjHardwareSystem::initSim(
         // Start the gripper node if true
         if(arm.robot_->has_gripper_){
             RCLCPP_INFO_STREAM(getLogger(), "Gripper found for " << arm.robot_name_ << ". Creating a gripper server.");
-            gripper_states_ptrs_.insert(std::make_pair(arm.robot_name_, std::make_shared<std::array<double,3>>()));
+            gripper_states_ptrs_.insert(std::make_pair(arm.robot_name_, std::make_shared<franka_gripper::GripperSimShared>()));
+            const int act = arm.robot_->gripper_act_idx_;
+            arm.gripper_gain_ = m_->actuator_gainprm[mjNGAIN * act];
+            std::copy_n(m_->actuator_biasprm + mjNBIAS * act, arm.gripper_bias_.size(), arm.gripper_bias_.begin());
+            // Start in position mode, holding the initial opening of the fingers
+            auto& gripper = *gripper_states_ptrs_[arm.robot_name_];
+            gripper.finger_pos = d_->qpos[arm.robot_->gripper_joint_qpos_indices_[0]];
+            gripper.position_cmd = 2 * gripper.finger_pos / franka_gripper::GripperSimShared::kWidthPerCtrl;
             gripper_nodes_.insert(std::make_pair(arm.robot_name_, std::make_shared<franka_gripper::GripperSimActionServer>(rclcpp::NodeOptions(), arm.robot_name_)));
             gripper_nodes_[arm.robot_name_]->initGripperPtrs(gripper_states_ptrs_[arm.robot_name_]);
             executor_->add_node(gripper_nodes_[arm.robot_name_]);
         }
+        // Same names as on the real robot: <robot>_param_service_server and
+        // <robot>_error_recovery_service_server
+        arm.param_service_node_ = std::make_shared<FrankaSimParamServiceServer>(
+            rclcpp::NodeOptions(), arm.robot_.get(), mj_robot_name + "_");
+        arm.error_recovery_service_node_ = std::make_shared<FrankaSimErrorRecoveryServiceServer>(
+            rclcpp::NodeOptions(), mj_robot_name + "_");
+        executor_->add_node(arm.param_service_node_);
+        executor_->add_node(arm.error_recovery_service_node_);
+
         // Initialize with all the actuators set to "off"
         for(size_t i=0; i<kNumberOfJoints; i++){
             set_torque_control(m_, arm.robot_->act_trq_indices_[i], 0);
@@ -220,6 +236,24 @@ void FrankaMjHardwareSystem::setDesiredState(ArmContainer& arm) {
 void FrankaMjHardwareSystem::updateConstraintTorques() {
   for (auto& [robot_name, arm] : arms_) {
     arm.robot_->updateConstraintTorques();
+  }
+}
+
+void FrankaMjHardwareSystem::writeGripper(ArmContainer& arm) {
+  const auto& gripper = *gripper_states_ptrs_[arm.robot_name_];
+  const int act = arm.robot_->gripper_act_idx_;
+  mjtNum* gain = m_->actuator_gainprm + mjNGAIN * act;
+  mjtNum* bias = m_->actuator_biasprm + mjNBIAS * act;
+  if (gripper.force_mode) {
+    // The actuator pulls at both fingers with half of its force each, so -2 * force squeezes an
+    // object between them with force. The damping of the actuator stays.
+    gain[0] = 0;
+    bias[0] = -2 * gripper.force;
+    bias[1] = 0;
+  } else {
+    gain[0] = arm.gripper_gain_;
+    std::copy(arm.gripper_bias_.begin(), arm.gripper_bias_.end(), bias);
+    d_->ctrl[act] = gripper.position_cmd;
   }
 }
 
@@ -312,7 +346,9 @@ hardware_interface::return_type FrankaMjHardwareSystem::read(const rclcpp::Time&
     arm.hw_velocities_ = arm.hw_franka_robot_state_.dq;
     arm.hw_efforts_ = arm.hw_franka_robot_state_.tau_J;
     if(arm.robot_->has_gripper_){
-      gripper_states_ptrs_[arm.robot_name_]->at(1) = d_->qpos[arm.robot_->gripper_joint_qpos_indices_[0]];
+      auto& gripper = *gripper_states_ptrs_[arm.robot_name_];
+      gripper.finger_pos = d_->qpos[arm.robot_->gripper_joint_qpos_indices_[0]];
+      gripper.finger_vel = d_->qvel[arm.robot_->gripper_joint_qvel_indices_[0]];
     }
   }
 //   for(auto& obj_pair: mj_objs_){
@@ -341,11 +377,14 @@ hardware_interface::return_type FrankaMjHardwareSystem::write(const rclcpp::Time
     }
 
     switch(arm.control_mode_){
-      case ControlMode::JointTorque:
+      case ControlMode::JointTorque: {
+        // Like libfranka, compensate the gravity of the load that was set with set_load
+        const auto tau_load = arm.robot_->loadGravityTorque();
         for(size_t i = 0; i < kNumberOfJoints; i++){
-          d_->ctrl[arm.robot_->act_trq_indices_[i]] = arm.hw_commands_joint_effort_[i];
+          d_->ctrl[arm.robot_->act_trq_indices_[i]] = arm.hw_commands_joint_effort_[i] + tau_load[i];
         }
         break;
+      }
       case ControlMode::JointPosition:
         for(size_t i = 0; i < kNumberOfJoints; i++){
           d_->ctrl[arm.robot_->act_pos_indices_[i]] = arm.hw_commands_joint_position_[i];
@@ -360,7 +399,7 @@ hardware_interface::return_type FrankaMjHardwareSystem::write(const rclcpp::Time
         break;
     }
     if(arm.robot_->has_gripper_){
-      d_->ctrl[arm.robot_->gripper_act_idx_] = gripper_states_ptrs_[arm.robot_name_]->at(0);
+      writeGripper(arm);
     }
   }
 //   if(mj_pose_service_node_->hasUpdates()){

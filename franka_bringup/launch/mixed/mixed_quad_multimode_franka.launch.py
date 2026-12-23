@@ -183,8 +183,8 @@ def generate_launch_description():
             parameters=[
                 {'source_list': ['franka/joint_states', 
                                  'panda_gripper/joint_states',
-                                 '/mj_left_gripper_sim_node/joint_states',
-                                 '/mj_right_gripper_sim_node/joint_states'],
+                                 '/mj_left_gripper/joint_states',
+                                 '/mj_right_gripper/joint_states'],
                  'rate': 30}],
         ),
         Node(

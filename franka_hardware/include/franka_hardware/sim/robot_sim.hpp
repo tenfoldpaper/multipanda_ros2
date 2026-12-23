@@ -4,6 +4,7 @@
 #include <map>
 #include <string>
 #include <array>
+#include <mutex>
 #include <vector>
 #include <franka/robot_state.h>
 #include "franka_hardware/sim/model_sim.hpp"
@@ -18,11 +19,23 @@ public:
     RobotSim(std::string& robot_name, bool has_gripper) : robot_name_(robot_name), has_gripper_(has_gripper) {}
     ~RobotSim() = default;
     franka_hardware::ModelSim* getModel();
+    /// Creates the model wrapper around the given MuJoCo model/data (call before populateIndices).
+    void attachModel(const mjModel* m, mjData* d){
+      franka_hardware_model_ = std::make_unique<ModelSim>(m, d);
+    }
     bool populateIndices();
     franka::RobotState populateFrankaState();
-    /// Stores the constraint torques of the last simulation step, without the friction of the joints.
+    /// Stores the constraint torques of the last simulation step, without the friction and the limits
+    /// of the joints.
     /// Has to be called after a step: the forces of the single constraints are not valid during it.
     void updateConstraintTorques();
+
+    /// Load configured with the (simulated) set_load service. Like libfranka, its gravity is
+    /// compensated (see loadGravityTorque) and it is reported in the robot state.
+    void setLoad(double mass, const std::array<double, 3>& F_x_Cload,
+                 const std::array<double, 9>& I_load);
+    /// Joint torques that hold the configured load against gravity. Zero without a load.
+    std::array<double, 7> loadGravityTorque();
 
 private:
     std::string robot_name_;
@@ -40,6 +53,7 @@ private:
     std::array<int, 2UL> gripper_joint_qvel_indices_;
     
     int gripper_act_idx_;
+    std::vector<int> ee_body_indices_; // <robot>_hand and its children: the end effector (m_ee)
 
     bool setModelIndices();
 
@@ -53,9 +67,23 @@ private:
     std::array<double, 7> qfrc_bias_; // coriolis + gravity
     std::array<double, 42> zeroJacobian_;
     std::array<double, 42> bodyJacobian_;
-    std::array<double, 7> constraint_torques_{}; // contacts, joint limits etc., without joint friction
+    std::array<double, 7> constraint_torques_{}; // contacts etc., without joint friction and limits
     std::vector<mjtNum> xfrc_joint_torque_; // J^T * xfrc_applied (nv x 1), e.g. GUI perturbations
     std::unique_ptr<ModelSim> franka_hardware_model_; // 
+
+    /* Load of set_load, written by the thread of the service */
+    struct Load {
+      double mass = 0;
+      std::array<double, 3> F_x_C{};
+      std::array<double, 9> I{};
+    };
+    std::mutex load_mutex_;
+    Load load_;
+    Load getLoad();
+    std::vector<mjtNum> load_jacobian_; // 3 x nv
+
+    void setMasses(const mjModel* m, const mjData* d); // m_ee, m_load, m_total, ...
+
     const int kNumberOfJoints = 7;
     ControlMode control_mode_;
     bool has_gripper_;
