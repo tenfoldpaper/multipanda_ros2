@@ -28,6 +28,7 @@
     <mesh name="garmi_wheel" file="garmi/wheel.obj" />
     <mesh name="garmi_tire" file="garmi/tire.obj" />
     <mesh name="garmi_visor" file="garmi/visor.obj" />
+    <mesh name="rplidarA2" file="garmi/rplidarA2.obj" />
   </asset>
   <actuator>
 
