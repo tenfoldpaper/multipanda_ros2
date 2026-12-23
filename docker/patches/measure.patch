@@ -1,0 +1,182 @@
+--- a/franka_multi_mode_controller/multi_mode_controller/src/comless_dual_cartesian_impedance_controller.cpp
++++ b/franka_multi_mode_controller/multi_mode_controller/src/comless_dual_cartesian_impedance_controller.cpp
+@@ -1,3 +1,5 @@
++#include <cstdlib>
++
+ #include <multi_mode_controller/controllers/comless_dual_cartesian_impedance_controller.h>
+ #include <multi_mode_controller/utils/controller_factory.h>
+ #include <multi_mode_controller/utils/damping_design.h>
+@@ -15,14 +17,19 @@
+ using Params = DualCartesianImpedanceControllerParams;
+ using Controller = ComlessDualCartesianImpedanceController;
+ 
++// Replication: feature flags from the environment (the header defaults are used when unset)
++static bool envFlag(const char* name, bool fallback) {
++  const char* value = std::getenv(name);
++  return value ? value[0] == '1' : fallback;
++}
++
+ static auto registration = ControllerFactory::registerClass<Controller>(
+     "comless_dual_cartesian_impedance_controller");
+ 
+ void Controller::computeTauImpl(const std::vector<std::array<double, 7>*>& tau,
+     const Pose& desired_poses, const Params& p) {
+   // measurement setup
+-  // double start_time = get_wall_time();
+-  // std::vector<std::array<double,7>> taus_(2);
++  double start_time = get_wall_time();
+   // measurement setup
+ 
+   Pose current_poses = getCurrentPose();
+@@ -77,28 +84,32 @@
+       // taus_[i][j] = std::min(10.0, tau_d[j]); // measurement 
+     }
+   }
+-  /*Uncomment for logging */
+-  // if(getCounter() < max_count_){
+-  //   double end_time = get_wall_time();
+-  //   double diff = end_time - start_time;
+-  //   measureTime(diff);
+-  //   measureTau(taus_, end_time);
+-  //   increaseCounter();
+-  // }
+-  // else{
+-  //   if(!logged_){
+-  //     RCLCPP_INFO_STREAM_THROTTLE(node_->get_logger(), *node_->get_clock(), 1000, "Max count reached: " << getCounter() << "/" << max_count_);
+-  //     std::string file_name{"dcic"};
+-  //     write_tau_to_file(file_name);
+-  //     write_time_to_file(file_name);
+-  //     RCLCPP_INFO_THROTTLE(node_->get_logger(), *node_->get_clock(), 1000, "Files written");
+-  //     logged_ = true;
+-  //   }
+-  // }
++  /*Replication: the authors' commented logging block, for the loop time only, started when the
++    requested controllet runs with the requested features */
++  static const char* env_target = std::getenv("MPANDA_LOG_CONTROLLET");
++  static const char* env_file = std::getenv("MPANDA_LOG_FILE");
++  if(env_target && env_file && name_ == env_target &&
++     bCollisionAvoidance == envFlag("MPANDA_CA", bCollisionAvoidance) &&
++     bManipulability == envFlag("MPANDA_MA", bManipulability)){
++    if(getCounter() < max_count_){
++      double end_time = get_wall_time();
++      double diff = end_time - start_time;
++      measureTime(diff);
++      increaseCounter();
++    }
++    else if(!logged_){
++      write_time_to_file(env_file);
++      RCLCPP_INFO(node_->get_logger(), "[measure] loop times written: %d cycles, CA=%d MA=%d",
++                  getCounter(), bCollisionAvoidance, bManipulability);
++      logged_ = true;
++    }
++  }
+   /*Uncomment for logging */
+ }
+ 
+ Params Controller::defaultParameters() {
++  bCollisionAvoidance = envFlag("MPANDA_CA", bCollisionAvoidance);
++  bManipulability = envFlag("MPANDA_MA", bManipulability);
+   Params p;
+   for(int i = 0; i < 2; i++){
+     p.params[i].stiffness.setIdentity();
+--- a/franka_multi_mode_controller/multi_mode_controller_impl/src/multi_mode_controller.cpp
++++ b/franka_multi_mode_controller/multi_mode_controller_impl/src/multi_mode_controller.cpp
+@@ -14,7 +14,9 @@
+ 
+ #include <multi_mode_controller_impl/multi_mode_controller.h>
+ 
++#include <atomic>
+ #include <cassert>
++#include <chrono>
+ #include <cmath>
+ #include <exception>
+ #include <string>
+@@ -60,11 +62,47 @@
+   return config;
+ }
+ 
++namespace {
++// Replication: measurement of the switching delay (Sec. VI-A) and of the control rate
++using SteadyClock = std::chrono::steady_clock;
++std::atomic<bool> switch_pending{false};      // request received, new controllet not run yet
++std::atomic<bool> switch_done{false};         // new control set installed
++std::atomic<int> cycles_since_request{0};
++SteadyClock::time_point request_time;
++constexpr int kRateWindow = 10000;
++}  // namespace
++
+ controller_interface::return_type MultiModeController::update(
+-    const rclcpp::Time& /*time*/,
++    const rclcpp::Time& time,
+     const rclcpp::Duration& /*period*/) {
++  static int rate_count = 0;
++  static double sim_start = 0.0;
++  static SteadyClock::time_point wall_start;
++  if (rate_count == 0) {
++    sim_start = time.seconds();
++    wall_start = SteadyClock::now();
++  } else if (rate_count == kRateWindow) {
++    const double wall = std::chrono::duration<double>(SteadyClock::now() - wall_start).count();
++    RCLCPP_INFO(get_node()->get_logger(), "[measure] rate cycles=%d sim_s=%.4f wall_s=%.4f",
++                kRateWindow, time.seconds() - sim_start, wall);
++    sim_start = time.seconds();
++    wall_start = SteadyClock::now();
++    rate_count = 0;
++  }
++  ++rate_count;
++  if (switch_pending) {
++    ++cycles_since_request;
++  }
+   updateFrankaState();
+   std::shared_lock<std::shared_mutex> lock(control_mtx_);
++  if (switch_pending && switch_done) {
++    const double delay =
++        std::chrono::duration<double, std::milli>(SteadyClock::now() - request_time).count();
++    switch_pending = false;
++    switch_done = false;
++    RCLCPP_INFO(get_node()->get_logger(), "[measure] switch delay_ms=%.4f cycles=%d", delay,
++                cycles_since_request.load());
++  }
+   for (auto& control : active_control_set_){
+     control.ptrs.switcher->computeTau(control.ptrs.tau, control.ptrs.control);
+   }
+@@ -377,6 +415,10 @@
+ // the const decorator was causing all that ugly errors?? 
+ bool MultiModeController::setControllersCallback(const SetControllers::Request::SharedPtr req, 
+                                                        __attribute_maybe_unused__ const SetControllers::Response::SharedPtr res){
++  request_time = SteadyClock::now();
++  cycles_since_request = 0;
++  switch_done = false;
++  switch_pending = true;
+   std::vector<ControllerInfo> new_control;
+   for (const auto& controller : req->controllers) {
+     ControllerInfo info;
+@@ -389,10 +431,14 @@
+   std::unique_ptr<std::vector<Controller>> new_control_set =
+       setupControlSet(new_control);
+   if (!new_control_set) {
++    switch_pending = false;
+     return false;
+   }
++  const auto before_lock = SteadyClock::now();
++  auto locked = before_lock;
+   {
+     std::lock_guard<std::shared_mutex> lock(control_mtx_);
++    locked = SteadyClock::now();
+     for (const auto& control : active_control_set_) {
+       control.ptrs.switcher->stop(control.ptrs.control);
+     }
+@@ -400,7 +446,13 @@
+     for (const auto& control : active_control_set_) {
+       control.ptrs.switcher->start(control.ptrs.control);
+     }
++    switch_done = true;
+   }
++  // The control loop waits for this lock in update()
++  RCLCPP_INFO(get_node()->get_logger(), "[measure] switch parts target=%s wait_ms=%.4f held_ms=%.4f",
++              req->controllers.empty() ? "" : req->controllers.front().name.c_str(),
++              std::chrono::duration<double, std::milli>(locked - before_lock).count(),
++              std::chrono::duration<double, std::milli>(SteadyClock::now() - locked).count());
+   printControlSet();
+   return true;
+ }

@@ -1,0 +1,15 @@
+--- a/franka_multi_mode_controller/multi_mode_controller/include/multi_mode_controller/base/panda_controller_ros_interface.h
++++ b/franka_multi_mode_controller/multi_mode_controller/include/multi_mode_controller/base/panda_controller_ros_interface.h
+@@ -23,6 +23,12 @@
+  public:
+   virtual ~ControllerRosInterface() = default;
+   void startROSCom() {
++    // Create the subscription and the service only once: this runs while the control loop waits
++    // for the lock, and stopROSCom() does not remove them anyway
++    if (des_pose_sub_ && params_server_) {
++      startROSComImpl();
++      return;
++    }
+                     //                  this->
+     std::string resource = PandaControllerInterface::resource_;
+     std::string amps("&");

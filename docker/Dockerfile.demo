@@ -1,0 +1,56 @@
+# Headless replication demo of multipanda_ros2 (ICRA 2026), layered on the authors' image (tools/Dockerfile).
+#
+# Build, from the repository root:
+#   docker build -t multipanda_ros2:upstream tools
+#   docker build -t multipanda_ros2:demo -f docker/Dockerfile.demo --build-arg BASE=multipanda_ros2:upstream .
+# Run (about 10 minutes, no robot, no display and no GPU needed; prints "[demo] RESULT: PASS|FAIL"):
+#   docker run --rm multipanda_ros2:demo
+# Only some stages (rate, loop, switch, controllers), e.g. the switching delay:
+#   docker run --rm multipanda_ros2:demo switch
+# Add -v "$PWD/out:/out" to keep the logs and results.json (the folder must be writable for user 1000).
+ARG BASE=multipanda_ros2:upstream
+FROM ${BASE}
+
+ARG JOBS=2
+# Commit of the submodule recorded in the repository
+ARG MUJOCO_ROS_PKGS_COMMIT=b3a65f389f8fb47aba6f3479028138242d877867
+
+USER developer
+WORKDIR /home/developer/multipanda_ws
+COPY --chown=developer:developer . src/multipanda_ros2
+
+# The submodule folder is empty in a clone without --recursive: fetch the recorded commit
+RUN cd src/multipanda_ros2 && rm -rf mujoco_ros_pkgs \
+ && git clone https://github.com/tenfoldpaper/mujoco_ros_pkgs mujoco_ros_pkgs \
+ && git -C mujoco_ros_pkgs checkout -q ${MUJOCO_ROS_PKGS_COMMIT}
+
+# measure.patch: enables the authors' commented loop timer, feature flags from the environment,
+#   and time stamps for the switching delay and the control rate
+# headless.patch: short variant of the authors' answer in issue #10 (run the executor without a viewer)
+# The optional_*.patch files are not applied.
+RUN cd src/multipanda_ros2 \
+ && patch -p1 < docker/patches/measure.patch \
+ && patch -p1 < docker/patches/headless.patch
+
+ENV LD_LIBRARY_PATH=/home/developer/Libraries/libfranka/lib:/home/developer/Libraries/mujoco/lib \
+    CMAKE_PREFIX_PATH=/home/developer/Libraries/libfranka/lib/cmake:/home/developer/Libraries/mujoco/lib/cmake
+
+SHELL ["/bin/bash", "-c"]
+RUN source /opt/ros/humble/setup.bash \
+ && MAKEFLAGS=-j${JOBS} colcon build --executor sequential \
+      --cmake-args -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
+
+# Dual-arm variant with a 1 ms simulation step (the shipped mj_dual.xml uses 2 ms, i.e. 500 Hz control)
+RUN share=install/franka_description/share/franka_description/mujoco/franka \
+ && sed 's/timestep="0.002"/timestep="0.001"/' $share/mj_dual.xml > $share/mj_dual_1khz.xml \
+ && sed 's/mj_dual.xml/mj_dual_1khz.xml/' $share/dual_scene.xml > $share/dual_scene_1khz.xml \
+ && sed "s/'dual_scene.xml'/'dual_scene_1khz.xml'/" \
+      src/multipanda_ros2/franka_bringup/launch/sim/dual_franka_sim.launch.py \
+      > src/multipanda_ros2/docker/demo/dual_franka_sim_1khz.launch.py
+
+USER root
+RUN install -d -o developer -g developer /out
+USER developer
+ENV OUT_DIR=/out
+ENTRYPOINT ["/home/developer/multipanda_ws/src/multipanda_ros2/docker/demo/run_demo.bash"]
+CMD ["all"]
